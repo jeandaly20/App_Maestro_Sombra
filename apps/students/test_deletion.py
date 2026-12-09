@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -15,7 +16,7 @@ from apps.core.choices import RecordStatus
 from apps.evaluations.models import Evaluation, EvaluationStatus
 from apps.materials.models import OriginalMaterial, Subject
 
-from .models import Student, StudentConsent
+from .models import ConsentStatus, Student, StudentConsent
 
 
 # ------------------------------------------------------------------------------
@@ -83,7 +84,24 @@ class PermanentDeletionTests(TestCase):
         self.assertTrue(default_storage.exists(self.signed))
 
     def test_a_student_given_leave_can_be_deleted_too(self):
-        Student.objects.filter(pk=self.student.pk).update(record_status=RecordStatus.INACTIVE)
+        document = default_storage.save('students/prueba/respaldo-borrable.bin', ContentFile(b'cifrado'))
+        self.files.append(document)
+        Student.objects.filter(pk=self.student.pk).update(
+            diagnosis_source='UDAI_REPORT', diagnosis_date=None, diagnosis_file=document,
+            diagnosis_file_type='application/pdf', consent_file=self.signed, consent_file_type='application/pdf',
+            diagnosis_consent_at=timezone.now())
+        with mock.patch.object(Student, 'save', side_effect=IntegrityError), self.assertRaises(IntegrityError):
+            self.client.post(reverse('student_deactivate', args=[self.student.pk]))
+        self.assertTrue(default_storage.exists(document))
+        self.assertTrue(default_storage.exists(self.signed))
+        self.assertEqual(self.student.consents.get().status, ConsentStatus.ACTIVE)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('student_deactivate', args=[self.student.pk]))
+        self.assertRedirects(response, reverse('student_list'), fetch_redirect_response=False)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.record_status, RecordStatus.INACTIVE)
+        self.assertFalse(default_storage.exists(document))
+        self.assertFalse(default_storage.exists(self.signed))
         self.assertContains(self.client.get(reverse('student_list')), 'Estudiantes dados de baja')
         self.delete()
         self.assertFalse(Student.objects.filter(pk=self.student.pk).exists())

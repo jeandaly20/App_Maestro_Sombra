@@ -163,10 +163,11 @@ class StudentUpdateView(StudentPageMixin, UpdateView):
 class StudentDeactivateView(LoginRequiredMixin, View):
     def post(self, request, pk):
         student = get_object_or_404(Student, pk=pk, teacher=request.user, record_status=RecordStatus.ACTIVE)
-        documents.delete_document(student, save=False)
-        documents.close_consents(student, delete_files=True)
-        student.record_status = RecordStatus.INACTIVE
-        student.save(update_fields=['record_status', 'updated_at'] + documents.DOCUMENT_FIELDS)
+        with transaction.atomic():
+            documents.delete_document(student, save=False)
+            documents.close_consents(student, delete_files=True)
+            student.record_status = RecordStatus.INACTIVE
+            student.save(update_fields=['record_status', 'updated_at'] + documents.DOCUMENT_FIELDS)
         logger.info('Student deactivated: %s by teacher=%s', student.pseudonym, request.user.pk)
         messages.success(request, f'{student.name} fue dado de baja. Su historial se conserva y se liberó un cupo.')
         return redirect('student_list')

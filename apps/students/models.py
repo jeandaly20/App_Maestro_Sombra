@@ -86,7 +86,7 @@ class Student(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(diagnosis_source=DiagnosisSource.IN_EVALUATION) | models.Q(diagnosis_date__isnull=False)
-                | ~models.Q(diagnosis_file=''),
+                | ~models.Q(diagnosis_file='') | models.Q(record_status=RecordStatus.INACTIVE),
                 name='student_diagnosis_has_date',
             ),
             models.CheckConstraint(

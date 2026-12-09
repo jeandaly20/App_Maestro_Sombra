@@ -16,6 +16,7 @@ from PIL import Image, ImageOps
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from django.db import transaction
 from django.utils import timezone
 
 from apps.core.fields import decrypt_bytes, encrypt_bytes
@@ -275,6 +276,11 @@ DOCUMENT_FIELDS = ['diagnosis_file', 'diagnosis_file_type', 'diagnosis_consent_a
 
 
 # ------------------------------------------------------------------------------
+def delete_files_on_commit(paths):
+    paths = [path for path in paths if path]
+    transaction.on_commit(lambda: [default_storage.delete(path) for path in paths])
+
+
 def close_consents(student, *, paths=None, delete_files=False):
     from .models import ConsentStatus, StudentConsent
 
@@ -283,7 +289,7 @@ def close_consents(student, *, paths=None, delete_files=False):
         consents = consents.filter(signed_file__in=[path for path in paths if path])
     for consent in consents:
         if delete_files and consent.signed_file and consent.signed_file != student.consent_file:
-            default_storage.delete(consent.signed_file)
+            delete_files_on_commit([consent.signed_file])
         consent.status = ConsentStatus.REVOKED
         consent.revoked_at = timezone.now()
         consent.signed_file = ''
@@ -305,9 +311,7 @@ def delete_document(student, *, save=True):
         return
     if student.pk:
         close_consents(student, paths=[student.consent_file])
-    for path in (student.diagnosis_file, student.consent_file):
-        if path:
-            default_storage.delete(path)
+    delete_files_on_commit([student.diagnosis_file, student.consent_file])
     student.diagnosis_file = student.diagnosis_file_type = ''
     student.consent_file = student.consent_file_type = ''
     student.diagnosis_consent_at = None
