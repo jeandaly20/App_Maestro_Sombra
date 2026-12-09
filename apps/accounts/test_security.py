@@ -1,7 +1,3 @@
-"""
-Sign-in protection (ISO/IEC 27001, control 8.5) and what the access log keeps (control 8.15, LOPDP).
-Made-up accounts only.
-"""
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
@@ -15,6 +11,7 @@ PASSWORD = 'Clave-de-prueba-2026'
 LOCKED = 'Demasiados intentos fallidos'
 
 
+# ------------------------------------------------------------------------------
 class SignInProtectionTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -38,7 +35,6 @@ class SignInProtectionTests(TestCase):
         self.assertContains(self.sign_in(self.teacher.email, PASSWORD), LOCKED)
 
     def test_one_password_tried_on_many_accounts_locks_the_address(self):
-        # Password spraying: never 5 tries on the same account, so only the per-address limit can stop it
         for number in range(forms.MAX_FAILED_PER_IP):
             self.assertNotContains(self.sign_in(f'cuenta{number}@maestrosombra.test', PASSWORD), LOCKED)
         self.assertContains(self.sign_in(self.teacher.email, PASSWORD), LOCKED)
@@ -46,7 +42,7 @@ class SignInProtectionTests(TestCase):
     def test_signing_in_to_ones_own_account_does_not_clear_the_failures_of_the_address(self):
         for number in range(forms.MAX_FAILED_PER_IP - 1):
             self.sign_in(f'cuenta{number}@maestrosombra.test', PASSWORD)
-        self.sign_in(self.teacher.email, PASSWORD)  # the attacker's own valid account
+        self.sign_in(self.teacher.email, PASSWORD)
         self.client.logout()
         self.sign_in('otra.cuenta@maestrosombra.test', PASSWORD)
         self.assertContains(self.sign_in(self.teacher.email, PASSWORD), LOCKED)
@@ -66,6 +62,7 @@ class SignInProtectionTests(TestCase):
         self.assertNotIn(self.teacher.email, '\n'.join(logs.output))
 
 
+# ------------------------------------------------------------------------------
 class MaskedEmailTests(TestCase):
     def test_only_the_first_letter_and_the_domain_remain(self):
         self.assertEqual(masked_email('Docente.Seguro@UNEMI.edu.ec'), 'd******@unemi.edu.ec')

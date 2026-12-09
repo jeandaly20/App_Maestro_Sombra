@@ -1,10 +1,3 @@
-"""
-Student record tests. Made-up students only: no documents and no personal data.
-
-- Task 1: accepted SEN (NEE) combinations (the 23 this version supports, the ones it does not cover yet) and
-  the wording of the messages (the scope of the system, not a clinical statement).
-- Task 2: the individual pedagogical profile (strengths, barriers, individual supports).
-"""
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -25,8 +18,8 @@ from .models import UNSUPPORTED_COMBINATION, Student
 ALL = [condition.value for condition in Condition]
 
 
+# ------------------------------------------------------------------------------
 def supported(combination):
-    """The rule of this version: no DEA with intellectual disability, and a single intellectual disability level."""
     chosen = set(combination)
     return not (chosen & set(LEARNING_DISORDERS) and chosen & set(INTELLECTUAL_DISABILITY)) and \
         not set(INTELLECTUAL_DISABILITY) <= chosen
@@ -37,6 +30,7 @@ SUPPORTED = [c for c in EVERY_COMBINATION if supported(c)]
 NOT_SUPPORTED = [c for c in EVERY_COMBINATION if not supported(c)]
 
 
+# ------------------------------------------------------------------------------
 def student_data(conditions, **extra):
     data = {'name': 'Estudiante de Prueba', 'birth_date': '2016-03-01', 'grade': 'EGB_5', 'conditions': conditions,
             'diagnosis_source': 'IN_EVALUATION', 'diagnosis_date': '', 'notes': ''}
@@ -44,6 +38,7 @@ def student_data(conditions, **extra):
     return data
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class CombinationRulesTests(TestCase):
     @classmethod
@@ -91,7 +86,6 @@ class CombinationRulesTests(TestCase):
         self.assertNotIn('DSM', UNSUPPORTED_COMBINATION)
 
     def test_the_database_still_blocks_a_manipulated_record(self):
-        """Even if the form is bypassed (a request edited in the browser), PostgreSQL keeps the rule."""
         student = self.build([Condition.DYSLEXIA])
         student.save()
         for conditions in ([Condition.DYSLEXIA, Condition.ID_MILD], [Condition.DYSCALCULIA, Condition.ID_MODERATE],
@@ -101,6 +95,7 @@ class CombinationRulesTests(TestCase):
                     Student.objects.filter(pk=student.pk).update(conditions=conditions)
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class RegisterAndEditTests(TestCase):
     @classmethod
@@ -132,7 +127,7 @@ class RegisterAndEditTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'todavía no contempla adaptaciones')
         student.refresh_from_db()
-        self.assertEqual(set(student.conditions), {'ID_MILD', 'ASD'})  # nothing removed or added
+        self.assertEqual(set(student.conditions), {'ID_MILD', 'ASD'})
 
     def test_editing_to_another_supported_combination_works(self):
         student = Student(teacher=self.teacher, name='Estudiante de Prueba', birth_date=date(2016, 3, 1),
@@ -151,24 +146,24 @@ class RegisterAndEditTests(TestCase):
         self.assertNotIn('no se combinan con discapacidad intelectual', page)
 
 
+# ------------------------------------------------------------------------------
 class FrontEndTextsTests(TestCase):
     def test_the_form_script_uses_the_scope_wording(self):
         script = (Path(settings.BASE_DIR) / 'static' / 'js' / 'students.js').read_text(encoding='utf-8')
         self.assertIn('Esta versión aún no contempla combinar dislexia o discalculia con discapacidad intelectual', script)
         self.assertNotIn('DSM-5', script)
-        # The script only disables boxes that are not ticked: it never unticks a chosen condition
         self.assertIn('!box.checked &&', script)
         self.assertNotIn('box.checked = false', script)
 
 
-# ---------------- Task 2: individual pedagogical profile ----------------
-
+# ------------------------------------------------------------------------------
 STRENGTHS = 'Comprende explicaciones orales y reconoce imágenes con facilidad.'
 BARRIERS = 'Le cuesta leer instrucciones extensas y mantener la atención en actividades largas.'
 SUPPORTS = 'Instrucciones breves, lectura acompañada, apoyos visuales y pausas programadas.'
 PROFILE = {'learning_strengths': STRENGTHS, 'learning_barriers': BARRIERS, 'pedagogical_supports': SUPPORTS}
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class PedagogicalProfileTests(TestCase):
     @classmethod
@@ -239,7 +234,7 @@ class PedagogicalProfileTests(TestCase):
             stored = cursor.fetchone()
         for raw, plain in zip(stored, (STRENGTHS, BARRIERS, SUPPORTS)):
             self.assertNotIn(plain, raw)
-            self.assertTrue(raw.startswith('gAAAA'))  # a Fernet token, like the other encrypted fields
+            self.assertTrue(raw.startswith('gAAAA'))
             self.assertEqual(decrypt_bytes(raw.encode()).decode(), plain)
 
     def test_08_only_the_student_teacher_can_see_or_change_the_profile(self):
@@ -252,7 +247,7 @@ class PedagogicalProfileTests(TestCase):
         student.refresh_from_db()
         self.assertEqual(student.learning_strengths, STRENGTHS)
         self.client.logout()
-        self.assertEqual(self.client.get(url).status_code, 302)  # to the sign-in page
+        self.assertEqual(self.client.get(url).status_code, 302)
 
     def test_08b_the_list_shows_how_complete_the_profile_is_not_its_content(self):
         self.make_student(learning_strengths=STRENGTHS)
@@ -282,7 +277,6 @@ class PedagogicalProfileTests(TestCase):
         self.assertEqual(student.learning_strengths, STRENGTHS)
 
     def test_12_the_profile_is_not_sent_to_gemini(self):
-        """A whole worksheet adaptation: no prompt sent to the AI, and no log line, carries the profile."""
         from apps.adaptations import ai, services
         from apps.materials.models import OriginalMaterial, Subject
 

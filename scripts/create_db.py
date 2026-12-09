@@ -1,13 +1,3 @@
-"""
-Creates the application database in PostgreSQL.
-
-Run ONCE with the superuser (postgres). Its password is typed at the prompt
-and never stored. The application never uses that superuser: it connects with
-its own user, which cannot create databases or other users
-(least privilege, ISO/IEC 27001 control 8.2).
-
-Usage:  venv\\Scripts\\python.exe scripts\\create_db.py
-"""
 import os
 from getpass import getpass
 from pathlib import Path
@@ -26,6 +16,7 @@ APP_PASSWORD = os.environ['DB_PASSWORD']
 ADMIN_PASSWORD = getpass('Contraseña del usuario postgres: ')
 
 
+# ------------------------------------------------------------------------------
 def connect_admin(dbname):
     return psycopg.connect(
         host=os.getenv('DB_HOST', 'localhost'),
@@ -33,7 +24,7 @@ def connect_admin(dbname):
         user='postgres',
         password=ADMIN_PASSWORD,
         dbname=dbname,
-        autocommit=True,  # CREATE DATABASE cannot run inside a transaction
+        autocommit=True,
     )
 
 
@@ -58,12 +49,10 @@ with connect_admin('postgres') as conn:
             ).format(sql.Identifier(name), sql.Identifier(APP_USER)))
             print(f'Base "{name}" creada.')
 
-        # By default any server user can connect; remove that
         conn.execute(sql.SQL('REVOKE ALL ON DATABASE {} FROM PUBLIC').format(sql.Identifier(name)))
 
 for name in DATABASES:
     with connect_admin(name) as conn:
-        # Only the owner (the app user) may use the public schema
         conn.execute('REVOKE ALL ON SCHEMA public FROM PUBLIC')
 
 print('Listo. Ahora ejecuta: venv\\Scripts\\python.exe manage.py migrate')

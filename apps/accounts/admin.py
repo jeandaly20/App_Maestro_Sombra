@@ -6,8 +6,8 @@ from apps.core.admin_tools import NoDeleteAdmin
 from .models import Teacher
 
 
+# ------------------------------------------------------------------------------
 class RoleFilter(admin.SimpleListFilter):
-    """The two roles that share the table of users: a teacher, or an administrator (is_staff)."""
     title = 'rol'
     parameter_name = 'rol'
 
@@ -22,13 +22,9 @@ class RoleFilter(admin.SimpleListFilter):
         return queryset
 
 
+# ------------------------------------------------------------------------------
 @admin.register(Teacher)
 class TeacherAdmin(UserAdmin, NoDeleteAdmin):
-    """
-    Administrator panel: account management (approved proposal, 2.4). Teachers and administrators share this
-    table; the role column tells them apart, and an administrator never works as a teacher (core.middleware).
-    An account is deactivated with record_status, never deleted (core.admin_tools).
-    """
     ordering = ['full_name']
     list_display = ['full_name', 'email', 'role', 'specialty', 'record_status']
     list_filter = [RoleFilter, 'record_status', 'specialty']

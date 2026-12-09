@@ -12,6 +12,7 @@ from apps.students.models import MAX_STUDENTS_PER_TEACHER
 RECENT_ROWS = 5
 
 
+# ------------------------------------------------------------------------------
 def greeting(now):
     hour = timezone.localtime(now).hour
     if hour < 12:
@@ -22,7 +23,6 @@ def greeting(now):
 
 
 def is_pending(adaptation):
-    """Still needs the teacher: review it, or evaluate it in class."""
     if adaptation.status == AdaptationStatus.IN_REVIEW:
         return True
     try:
@@ -31,8 +31,8 @@ def is_pending(adaptation):
         return True
 
 
+# ------------------------------------------------------------------------------
 class HomeView(LoginRequiredMixin, TemplateView):
-    """Main dashboard: the teacher's numbers, the group's progress and the latest adaptations."""
     template_name = 'core/home.html'
 
     def get_context_data(self, **kwargs):
@@ -48,7 +48,6 @@ class HomeView(LoginRequiredMixin, TemplateView):
                        if hasattr(a, 'evaluation') and a.evaluation.status == EvaluationStatus.FINAL]
         scores = [COMPREHENSION_SCORE[e.comprehension] for e in evaluations if e.comprehension]
 
-        # Time saved: manual reference minus what the AI actually took, per adaptation
         generated = [a.generation_time_sec for a in adaptations if a.generation_time_sec is not None]
         manual_minutes = settings.MANUAL_ADAPTATION_MINUTES
         saved_minutes = sum(max(manual_minutes - seconds / 60, 0) for seconds in generated)
@@ -77,11 +76,8 @@ class HomeView(LoginRequiredMixin, TemplateView):
         return context
 
 
+# ------------------------------------------------------------------------------
 class GroupProgressView(LoginRequiredMixin, TemplateView):
-    """
-    "Historial del grupo": how the teacher's students have done, side by side, class by class, one subject at a
-    time. Only the teacher's own students; computed here and never sent to the AI.
-    """
     template_name = 'core/group_progress.html'
 
     def get_context_data(self, **kwargs):

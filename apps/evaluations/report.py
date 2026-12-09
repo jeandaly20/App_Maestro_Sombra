@@ -1,12 +1,3 @@
-"""
-The report of one finished classroom evaluation, as a PDF for the school's paperwork (DECE, coordination), in the
-APA 7 style of every document for the institution (core.apa).
-
-It gathers what the app already knows about that class for that student: the class and its curriculum, the
-adaptation that was used, the results the teacher registered, the supports, the teacher's observation and the
-recommendations. It is built here, on the server, and only for the student's own teacher; nothing of it is sent
-to the AI. It describes what was observed: it is not a diagnosis.
-"""
 from django.utils import timezone
 
 from apps.adaptations.models import LessonAdaptation
@@ -23,7 +14,6 @@ NOT_A_DIAGNOSIS = ('Este informe describe lo observado y registrado por el docen
                    'diagnóstico ni atribuye los resultados a un apoyo concreto.')
 NOT_RECORDED = 'No registrado'
 SUPPORT_LABELS = dict(SUPPORT_CHOICES)
-# Section heading -> the title of its table (APA: every table is numbered and named)
 CAPTIONS = {
     'Datos Generales': 'Datos del estudiante y de la clase evaluada',
     'Currículo y Adaptación Aplicada': 'Currículo de la clase y adaptación curricular aplicada',
@@ -33,8 +23,8 @@ CAPTIONS = {
 }
 
 
+# ------------------------------------------------------------------------------
 def lesson_of(adaptation):
-    """The adapted class this worksheet belongs to (same student and book pages), or None for a loose worksheet."""
     return (LessonAdaptation.objects
             .filter(student=adaptation.student, lesson__material=adaptation.material,
                     record_status=RecordStatus.ACTIVE)
@@ -46,10 +36,6 @@ def _label(evaluation, field):
 
 
 def report_sections(evaluation):
-    """
-    [(heading, kind, rows)]: 'fields' rows are (label, value, bold); 'table' rows start with their header row;
-    'text' rows are paragraphs (label, text, bold).
-    """
     adaptation = evaluation.adaptation
     student, material = adaptation.student, adaptation.material
     lesson_adaptation = lesson_of(adaptation)
@@ -117,7 +103,6 @@ def report_sections(evaluation):
 
 
 def evaluation_report_pdf(evaluation):
-    """The report as PDF bytes (A4, APA 7), with signature lines at the end."""
     doc = ApaDocument(TITLE, f'{evaluation.adaptation.code} · {timezone.localtime(evaluation.updated_at):%d/%m/%Y}')
     doc.text(CONFIDENTIAL)
     for heading, kind, rows in report_sections(evaluation):
@@ -135,6 +120,5 @@ def evaluation_report_pdf(evaluation):
 
 
 def report_file_name(evaluation):
-    """The download name: the worksheet code and the date, never the student's name (it may travel by e-mail)."""
     adaptation = evaluation.adaptation
     return f'informe-evaluacion-{adaptation.code}-{timezone.localtime(evaluation.updated_at):%Y-%m-%d}.pdf'

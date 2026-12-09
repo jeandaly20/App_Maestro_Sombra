@@ -1,8 +1,5 @@
 from django.db import migrations
 
-# Renaming a table keeps the names Django generated for its keys, indexes and sequences
-# (e.g. students_student_pkey). This gives them the naming convention of the MER:
-# pk_<table>, fk_<table>_<column>, uk_<table>_<column>, ix_<table>_<column> and <table>_<column>_seq.
 RENAME = r"""
 DO $$
 DECLARE
@@ -12,7 +9,6 @@ DECLARE
     cols text;
     new_name text;
 BEGIN
-    -- Primary, foreign and unique keys (named CHECK and UNIQUE rules keep their names)
     FOR r IN
         SELECT c.conname, c.contype, c.conrelid, c.conkey, t.relname AS tbl
         FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
@@ -32,7 +28,6 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- Plain indexes (those behind a key were renamed with it)
     FOR r IN
         SELECT i.relname AS idx, t.relname AS tbl, x.indrelid, x.indkey::int2[] AS indkey
         FROM pg_index x
@@ -44,14 +39,12 @@ BEGIN
         SELECT string_agg(a.attname, '_' ORDER BY k.ord) INTO cols
         FROM unnest(r.indkey) WITH ORDINALITY AS k(attnum, ord)
         JOIN pg_attribute a ON a.attrelid = r.indrelid AND a.attnum = k.attnum;
-        -- *_like indexes speed up LIKE searches on text columns
         new_name := left('ix_' || r.tbl || '_' || cols || CASE WHEN r.idx LIKE '%\_like' THEN '_like' ELSE '' END, 63);
         IF new_name <> r.idx THEN
             EXECUTE format('ALTER INDEX %I RENAME TO %I', r.idx, new_name);
         END IF;
     END LOOP;
 
-    -- Sequences of the numeric identifiers
     FOR r IN
         SELECT s.relname AS seq, t.relname AS tbl, a.attname AS col
         FROM pg_class s
@@ -70,7 +63,6 @@ END $$;
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ('accounts', '0002_teacher_record_status_and_more'),
         ('students', '0004_trigger_active_students'),

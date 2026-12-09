@@ -15,7 +15,6 @@
     <a class="button button--secondary" href="{% url 'adapt' %}"><span class="icon" aria-hidden="true">add</span>Nueva adaptación</a>
 </div>
 
-{# ---------- Material status ---------- #}
 <section class="card material-status" aria-live="polite"
          {% if is_working %}data-poll-url="{% url 'material_status' material.pk %}"{% endif %}>
     <span class="material-status__icon"><span class="icon" aria-hidden="true">{% if material.input_type == 'PHOTO' %}photo_camera{% elif material.input_type == 'PDF' %}picture_as_pdf{% elif material.input_type == 'WORD' %}description{% else %}edit_note{% endif %}</span></span>
@@ -112,7 +111,6 @@
 </section>
 
 {% if selected %}
-{# ---------- Student / version tabs ---------- #}
 <nav class="adaptation-tabs" aria-label="Adaptaciones de este material">
     {% for adaptation in adaptations %}
         <a class="adaptation-tab" href="?a={{ adaptation.pk }}" {% if adaptation.pk == selected.pk %}aria-current="page"{% endif %}>
@@ -131,7 +129,6 @@
 </div>
 
 <div class="comparison">
-    {# ---------- Original ---------- #}
     <section class="card original" aria-labelledby="original-title">
         <header class="panel-header">
             <span class="icon" aria-hidden="true">article</span>
@@ -169,11 +166,9 @@
         {% endif %}
     </section>
 
-    {# ---------- Adapted ---------- #}
     {% include "adaptations/_worksheet_review.html" with worksheet=selected %}
 </div>
 
-{# ---------- Classroom tools ---------- #}
 <section class="card classroom-tools" aria-labelledby="tools-title">
     <div>
         <h2 id="tools-title"><span class="icon" aria-hidden="true">accessibility_new</span>Panel rápido de inclusión en aula</h2>

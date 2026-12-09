@@ -1,16 +1,7 @@
-"""
-The printable authorization the student's legal representative signs before the diagnosis document is stored
-(LOPDP: informed and verifiable consent for a minor's health data). It states which data is kept, what for, how
-it is protected and the representative's rights; the teacher uploads it signed (photo or scan).
-
-The form comes out with the student's name and grade printed, so the uploaded copy can be checked on this
-server (check_signed): that it is this form, for this student, with the signature and the representative's
-name written in. Software cannot prove a signature is genuine: the teacher still looks at it.
-"""
 import io
 import logging
 import re
-from xml.sax.saxutils import escape  # nosec B406 - only escapes text for the PDF markup; no XML is parsed
+from xml.sax.saxutils import escape  # nosec B406
 
 from django.utils import timezone
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
@@ -28,32 +19,26 @@ from . import documents
 logger = logging.getLogger('maestro_sombra')
 
 BLANK = '______________________________'
-SHORT_BLANK = '________________'  # inside a justified line: a long blank would stretch the words around it
-# Forms printed before the APA style used Arial, whose bold has the same widths as Helvetica-Bold: the check still
-# measures their labels with it, so a copy printed back then can be uploaded now
+SHORT_BLANK = '________________'
 LEGACY_BOLD = 'Helvetica-Bold'
 
-# The signature table: the check below finds these labels in the photo and looks for handwriting beside them
+
+# ------------------------------------------------------------------------------
 FONT_SIZE = 12
 SIGNATURE_LABEL = 'Firma del representante legal:'
 NAME_LABEL = 'Nombres y apellidos:'
-LABEL_WIDTH, VALUE_WIDTH = 6.5 * cm, 9.4 * cm  # 15.9 cm: the width inside the APA margins
+LABEL_WIDTH, VALUE_WIDTH = 6.5 * cm, 9.4 * cm
 SIGNATURE_ROW, ROW = 1.5 * cm, 1.05 * cm
-CELL_PADDING = 6  # reportlab's default cell padding, in points
+CELL_PADDING = 6
 
 
+# ------------------------------------------------------------------------------
 def body_fonts():
-    """(regular, bold) font names for the form: Times New Roman, like every document for the institution."""
     regular, bold, *_rest = apa.fonts()
     return regular, bold
 
 
 def consent_form_pdf(*, teacher_name, student_name, grade_label):
-    """
-    The authorization as PDF bytes in the APA 7 style of the institution's documents (Times New Roman 12, black,
-    2.54 cm margins), with the student's name and grade printed. A signature form stays on one page, so its text
-    uses 1.5 spacing instead of double.
-    """
     regular, bold = body_fonts()
     title = ParagraphStyle('t', fontName=bold, fontSize=12, leading=18, alignment=TA_CENTER)
     subtitle = ParagraphStyle('s', fontName=regular, fontSize=12, leading=18, alignment=TA_CENTER, spaceAfter=10)
@@ -109,15 +94,14 @@ def consent_form_pdf(*, teacher_name, student_name, grade_label):
     return buffer.getvalue()
 
 
-# ---------- Checking the uploaded copy ----------
+# ------------------------------------------------------------------------------
+INK_MIN = 0.006
+LINE_ROW_SHARE = 0.2
+MAX_TILT = 6
 
-INK_MIN = 0.006          # share of dark pixels beside a label (the printed line apart) that counts as handwriting
-LINE_ROW_SHARE = 0.2     # a pixel row this dark across the box is the printed blank line, not handwriting
-MAX_TILT = 6             # degrees a photo may be tilted
 
-
+# ------------------------------------------------------------------------------
 def brightness_at(image, share):
-    """The grey level below which `share` of the pixels are (0.9: the paper's brightness)."""
     histogram = image.histogram()
     total, count = sum(histogram), 0
     for value, pixels in enumerate(histogram):
@@ -133,7 +117,6 @@ def dark_pixels(image):
 
 
 def straightened(image):
-    """The photo rotated so the printed lines are horizontal (the angle where the text rows are sharpest)."""
     small = image.copy()
     small.thumbnail((700, 700))
     dark = dark_pixels(small)
@@ -151,7 +134,6 @@ def _token(text):
 
 
 def find_label(words, label, bold=None):
-    """(left, top, right, bottom, scale in pixels per point) of a printed label among the OCR words, or None."""
     tokens = [_token(word) for word in label.split()]
     bold = bold or body_fonts()[1]
     for start in range(len(words)):
@@ -159,7 +141,6 @@ def find_label(words, label, bold=None):
         if len(run) < len(tokens) or len({word.line for word in run}) > 1:
             continue
         hits = sum(_token(word.text) == token for word, token in zip(run, tokens))
-        # One word may be misread; the first one must be right
         if _token(run[0].text) == tokens[0] and hits >= len(tokens) - 1:
             left, right = run[0].left, run[-1].right
             scale = (right - left) / pdfmetrics.stringWidth(label, bold, FONT_SIZE)
@@ -168,7 +149,6 @@ def find_label(words, label, bold=None):
 
 
 def handwriting(image, label_box, row_height):
-    """Share of dark pixels in the blank beside a label, leaving out the printed line."""
     left, _, right, bottom, scale = label_box
     table_left = left - CELL_PADDING * scale
     box = (max(table_left + (LABEL_WIDTH + CELL_PADDING - 8) * scale, right + 4 * scale, 0),
@@ -191,17 +171,12 @@ def grade_found(text, grade_label):
 
 
 def check_signed(content, content_type, *, student_name, grade_label):
-    """
-    Why the uploaded authorization cannot be accepted, or None. Checks, on this server: it is the app's form,
-    it was printed for this student (name and grade) and the signature and the representative's name are written.
-    """
     image = documents.first_page_image(content, content_type)
     if image is None:
         return 'No se pudo abrir la autorización. Sube una foto o un escaneo en PDF, JPG o PNG.'
     image = straightened(image)
     words = documents.ocr_words(image)
     if words is None:
-        # Without OCR the copy cannot be checked here: the teacher's own look is the check
         logger.warning('Signed authorization stored without automatic check: OCR is not installed')
         return None
     text = ' '.join(documents.plain(' '.join(word.text for word in words)).split())
@@ -216,7 +191,6 @@ def check_signed(content, content_type, *, student_name, grade_label):
         problems.append(f'no tiene impreso el nombre de {student_name}')
     elif not grade_found(text, grade_label):
         problems.append(f'el grado impreso no es {grade_label}')
-    # Measured as printed now (Times) and as printed before (Arial): the reading that finds the handwriting wins
     readings = []
     for bold in dict.fromkeys((body_fonts()[1], LEGACY_BOLD)):
         signature, name = find_label(words, SIGNATURE_LABEL, bold), find_label(words, NAME_LABEL, bold)

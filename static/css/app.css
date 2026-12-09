@@ -1,13 +1,10 @@
-/* Inner screens layout: sidebar + top bar + content */
-
 .app {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);
     min-height: 100vh;
 }
 
-/* ---------- Sidebar ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .sidebar {
     position: sticky;
     top: 0;
@@ -59,8 +56,7 @@
     font-size: 0.8125rem;
 }
 
-/* ---------- Top bar ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .topbar {
     position: sticky;
     top: 0;
@@ -79,7 +75,7 @@
     margin-right: auto;
 }
 
-/* Only on a phone or tablet, where the menu slides over the page */
+/* ------------------------------------------------------------------------------ */
 .sidebar__close,
 .sidebar-backdrop {
     display: none;
@@ -120,13 +116,12 @@
     font-weight: 600;
 }
 
-/* ---------- Content ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .content {
     padding: var(--space-xl);
 }
 
-/* "Volver": at the top of every page but Inicio */
+/* ------------------------------------------------------------------------------ */
 .back-link {
     margin-bottom: var(--space-md);
 }
@@ -135,8 +130,7 @@
     margin-bottom: var(--space-xl);
 }
 
-/* ---------- Shared page elements ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .page-header {
     display: flex;
     flex-wrap: wrap;
@@ -228,7 +222,7 @@
 
 .avatar--id { background: var(--sen-id-bg); color: var(--sen-id); }
 
-/* Shown while the AI works (adaptation, regeneration, evaluation) */
+/* ------------------------------------------------------------------------------ */
 .spinner {
     width: 18px;
     height: 18px;
@@ -249,7 +243,6 @@
 
 @media (max-width: 960px) {
     .app {
-        /* minmax(0, …): a wide table or tab row scrolls inside its box instead of widening the whole page */
         grid-template-columns: minmax(0, 1fr);
     }
 
@@ -313,13 +306,12 @@
     }
 }
 
-/* A section reached by its link (#recomendaciones…) is not hidden under the sticky top bar */
+/* ------------------------------------------------------------------------------ */
 main [id] {
     scroll-margin-top: 5.5rem;
 }
 
-/* ---------- Teacher panel look: white sidebar with a filled active item, white top bar ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .sidebar {
     background: #fff;
     border-right: 1px solid #e6edf3;
@@ -372,7 +364,7 @@ main [id] {
 }
 
 .sidebar__link[aria-current="page"] {
-    background: linear-gradient(90deg, #0b5f58, #0f766e); /* white text: at least 5.4:1 (WCAG 1.4.3) */
+    background: linear-gradient(90deg, #0b5f58, #0f766e);
     color: #fff;
     box-shadow: 0 8px 18px rgba(15, 118, 110, 0.28);
 }
@@ -381,7 +373,7 @@ main [id] {
     color: #fff;
 }
 
-/* The books on a teal wave at the bottom, behind the sign-out button */
+/* ------------------------------------------------------------------------------ */
 .sidebar__footer {
     position: relative;
     margin: auto calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg));

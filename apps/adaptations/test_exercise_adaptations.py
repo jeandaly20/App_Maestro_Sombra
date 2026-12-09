@@ -1,8 +1,3 @@
-"""
-Corrections per exercise: the worksheet is not the original rewritten, each exercise is corrected for the student
-(fewer repeated items, data already chosen, smaller numbers...) and the teacher sees why and what to prepare.
-Gemini simulated; made-up material only.
-"""
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -17,6 +12,7 @@ DIVISIONS = ('Usamos la calculadora. 1. Decide si estas divisiones son exactas: 
 ANALYSIS = {'extracted_text': DIVISIONS, 'figures': [], 'detected_barriers': ['números grandes'], 'exercise_count': 3}
 
 
+# ------------------------------------------------------------------------------
 def adapt(conditions, answer=None):
     fake = FakeGemini()
     with mock.patch.object(ai, 'generate_json', side_effect=lambda system, parts, schema: (
@@ -27,14 +23,15 @@ def adapt(conditions, answer=None):
     return content, system + parts[0]['text'], schema
 
 
+# ------------------------------------------------------------------------------
 class PromptTests(SimpleTestCase):
     def test_the_ai_is_asked_to_correct_each_exercise_not_to_keep_every_number(self):
         _content, prompt, schema = adapt([Condition.DYSCALCULIA])
         self.assertNotIn('Nunca agregues ni cambies números', prompt)
         self.assertIn('Adaptar NO es copiar la guía', prompt)
         self.assertIn('exercise_adaptations', schema['required'])
-        self.assertIn('dalos ya elegidos', prompt)          # dyscalculia in Mathematics
-        self.assertIn('si no sale punto, es exacta', prompt)  # the calculator rule
+        self.assertIn('dalos ya elegidos', prompt)
+        self.assertIn('si no sale punto, es exacta', prompt)
 
     def test_each_condition_brings_its_own_math_corrections(self):
         _content, prompt, _schema = adapt([Condition.ID_MILD])
@@ -52,6 +49,7 @@ class PromptTests(SimpleTestCase):
         self.assertEqual(content['exercise_adaptations'][0]['action_label'], 'Se reduce')
 
 
+# ------------------------------------------------------------------------------
 class CheckTests(SimpleTestCase):
     def test_counting_more_than_20_objects_is_flagged(self):
         self.assertTrue(nee_modules.counts_too_many('6540 bloques repartidos en 7 grupos iguales.'))
@@ -89,6 +87,7 @@ class CheckTests(SimpleTestCase):
         self.assertTrue(any('más de 20 objetos' in p for p in nee_modules.problems(content, [Condition.DYSCALCULIA])))
 
 
+# ------------------------------------------------------------------------------
 class ClassTests(SimpleTestCase):
     def test_the_class_adaptation_receives_the_worksheet_corrections(self):
         fake = FakeGemini()
@@ -112,8 +111,8 @@ class ClassTests(SimpleTestCase):
                                                         condition='c', adaptation_grade='a', plan_row='')), 5)
 
 
+# ------------------------------------------------------------------------------
 class WeekTopicCheckTests(SimpleTestCase):
-    """A week has several sessions: the pages of the last one must not be taken for another topic."""
     WEEK = ('Sesión 37 · Estimamos. ' + 'Calculamos restas aproximadas. ' * 60
             + 'Sesión 38 · Multiplicamos con el geoplano: áreas de rectángulos.')
 

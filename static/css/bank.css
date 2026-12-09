@@ -1,7 +1,3 @@
-/* Banco de adaptaciones and evaluation form */
-
-/* ---------- Students strip ---------- */
-
 .bank-students {
     display: flex;
     gap: var(--space-sm);
@@ -46,8 +42,7 @@
     color: var(--color-text-muted);
 }
 
-/* ---------- Filters ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .bank-filters {
     display: flex;
     flex-wrap: wrap;
@@ -77,15 +72,7 @@
     min-width: 240px;
 }
 
-/* ---------- Cards ---------- */
-
-/*
- * Cards in balanced rows (it asks the width left by the sidebar and the zoom: container query):
- * - very wide: three per row, and a last row of one or two cards centered under the others;
- * - medium: two per row, and a last card alone centered;
- * - narrow (phone): one per row.
- * Each card spans two tracks of a grid of 6 (or 4), so a centered card can sit between two others.
- */
+/* ------------------------------------------------------------------------------ */
 .bank-grid-area {
     container: bank / inline-size;
 }
@@ -121,12 +108,10 @@
         grid-column: span 2;
     }
 
-    /* Last row with one card: in the middle */
     .bank-grid > .bank-card:last-child:nth-child(3n + 1) {
         grid-column: 3 / span 2;
     }
 
-    /* Last row with two cards: both centered */
     .bank-grid > .bank-card:nth-last-child(2):nth-child(3n + 1) {
         grid-column: 2 / span 2;
     }
@@ -210,8 +195,7 @@
     font-weight: 600;
 }
 
-/* ---------- Tabs: adapted classes / loose materials ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .bank-tabs {
     display: flex;
     flex-wrap: wrap;
@@ -249,8 +233,7 @@
     color: var(--color-tertiary);
 }
 
-/* ---------- A class card: its students, each with class and worksheet ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .lesson-card__students {
     display: flex;
     flex-direction: column;
@@ -261,7 +244,7 @@
     font-size: 0.9375rem;
 }
 
-/* Icon, then the student; the evaluation link under them, on the right: the icon never stays alone on a line */
+/* ------------------------------------------------------------------------------ */
 .lesson-card__students li {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -333,7 +316,7 @@
     display: contents;
 }
 
-/* The class cards: their three actions side by side in one row, compact, sharing the width */
+/* ------------------------------------------------------------------------------ */
 .lesson-card {
     container: lesson-card / inline-size;
 }
@@ -342,7 +325,7 @@
     flex-wrap: nowrap;
 }
 
-/* A narrow card keeps the row: "Eliminar" shows only its icon (its name stays for screen readers) */
+/* ------------------------------------------------------------------------------ */
 @container lesson-card (max-width: 470px) {
     .bank-card__actions--row .button--danger .bank-card__label {
         position: absolute;
@@ -389,8 +372,7 @@
     font-size: 2.5rem;
 }
 
-/* ---------- AI advice ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .advice {
     display: flex;
     gap: var(--space-md);
@@ -425,8 +407,7 @@
     font-size: 0.8125rem;
 }
 
-/* ---------- Evaluation form ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .breadcrumb {
     display: flex;
     flex-wrap: wrap;
@@ -719,8 +700,7 @@
     text-align: right;
 }
 
-/* ---------- Busy state while the AI works ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .busy-note {
     display: flex;
     align-items: center;
@@ -747,7 +727,7 @@
     }
 }
 
-/* Supports applied during the activity (Task 4) */
+/* ------------------------------------------------------------------------------ */
 .supports-used .support-options { border: 0; padding: 0; margin: var(--space-sm) 0; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .supports-used .support-options legend { font-weight: 700; margin-bottom: var(--space-xs); padding: 0; }
 .support-option { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--color-border-control); border-radius: var(--radius-pill); padding: 6px 12px; cursor: pointer; }
@@ -756,7 +736,7 @@
 .support-note__label { display: block; font-weight: 700; margin-top: var(--space-sm); }
 .supports-used textarea { width: 100%; }
 
-/* Origin of the recommendations after an evaluation (Task 4.1) */
+/* ------------------------------------------------------------------------------ */
 .advice-status { margin: 0 0 var(--space-sm); }
 .advice-block { border-top: 1px solid var(--color-border); padding-top: var(--space-sm); margin-top: var(--space-sm); }
 .advice-origin { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 var(--space-xs); }

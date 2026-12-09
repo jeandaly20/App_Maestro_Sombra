@@ -1,12 +1,3 @@
-"""
-The progress report of one student: everything the teacher registered after each class, in one document for the
-institution (DECE, coordination), instead of downloading and summarizing the report of every class by hand.
-
-It is built from the same data and rules as the "Historial de aprendizaje" (adaptations.learning_progress): only
-final evaluations, compared within each subject, a trend only from MIN_FOR_TREND evaluations. Unlike the history
-page it includes the teacher's observations, because it is the paperwork the teacher hands in. It is built on this
-server for the student's own teacher only; nothing of it is sent to the AI. It describes; it does not diagnose.
-"""
 import re
 from collections import OrderedDict
 
@@ -23,7 +14,6 @@ CONFIDENTIAL = ('Este documento es confidencial: contiene datos personales de un
                 'entregarse solo a quien corresponda dentro de la institución.')
 NOT_A_DIAGNOSIS = ('Este informe describe lo observado y registrado por el docente después de cada clase. No es un '
                    'diagnóstico ni atribuye los resultados a un apoyo concreto.')
-# Short labels for the tables; the table notes explain them
 GOAL_SHORT = {'MUCH_LESS': '−2', 'LESS': '−1', 'EXPECTED': '0', 'MORE': '+1', 'MUCH_MORE': '+2'}
 LEVEL_SHORT = {'MASTERS': 'Domina', 'ACHIEVES': 'Alcanza', 'NEAR': 'Próximo a alcanzar', 'NOT_YET': 'No alcanza'}
 SUPPORT_SHORT = {'AUTONOMOUS': 'Ninguno', 'OCCASIONAL_SUPPORT': 'Puntual', 'FREQUENT_SUPPORT': 'Frecuente',
@@ -38,12 +28,12 @@ SCALE_NOTE = ('Logro: −2 mucho menos, −1 menos, 0 lo esperado, +1 más y +2 
 DATE = '%d/%m/%Y'
 
 
+# ------------------------------------------------------------------------------
 def short(entry, name):
     return SHORT[name].get(entry.values[name], 'Sin registrar')
 
 
 def point_name(entry):
-    """The label under a point of the chart: the week of the class ('Sem. 21') or, without it, the date."""
     week = re.search(r'semana\s*(\d+)', entry.topic or '', re.IGNORECASE)
     return f'Sem. {week.group(1)}' if week else timezone.localtime(entry.date).strftime('%d/%m')
 
@@ -53,7 +43,6 @@ def class_name(entry):
 
 
 def trend_cell(series, name):
-    """'Mejora observada: de −1 a +1' for the summary table, or why there is no trend."""
     item = next(s for s in series if s['indicator'] == name)
     if not item['trend']:
         return 'Información insuficiente'
@@ -62,7 +51,6 @@ def trend_cell(series, name):
 
 
 def describe(entries, name):
-    """The series of one indicator, with the first and last short labels for the summary table."""
     item = lp.describe_series(entries, name)
     registered = [e for e in entries if e.values[name]]
     item['ends'] = [short(registered[0], name), short(registered[-1], name)] if registered else []
@@ -82,7 +70,6 @@ def period_label(entries, start, end):
 
 
 def progress_report_pdf(student, start=None, end=None):
-    """The report as PDF bytes, or None when the period has no final evaluation."""
     entries = in_period(lp.history(student), start, end)
     if not entries:
         return None
@@ -94,7 +81,6 @@ def progress_report_pdf(student, start=None, end=None):
     doc = ApaDocument(TITLE, period)
     doc.text(CONFIDENTIAL)
 
-    # ----- General data -----
     doc.heading('Datos Generales')
     doc.fields('Datos del estudiante y del periodo evaluado', [
         ('Estudiante', student.name),
@@ -106,7 +92,6 @@ def progress_report_pdf(student, start=None, end=None):
                                      f'{lp.plural(len(subjects), "asignatura", "asignaturas")}'),
     ])
 
-    # ----- Summary per subject -----
     doc.heading('Resumen por Asignatura')
     rows = []
     for group in groups:
@@ -126,7 +111,6 @@ def progress_report_pdf(student, start=None, end=None):
               f'La evolución se describe solo con {lp.MIN_FOR_TREND} evaluaciones o más de la misma asignatura. '
               'Describe los valores registrados por el docente; no demuestra una mejora ni la atribuye a un apoyo.')
 
-    # ----- Class by class -----
     doc.heading('Evolución Clase por Clase')
     for group in groups:
         items = group['entries']
@@ -145,7 +129,6 @@ def progress_report_pdf(student, start=None, end=None):
                     short(e, 'achievement_level'), short(e, 'autonomy_level')] for e in items],
                   (0.15, 0.37, 0.10, 0.22, 0.16), SCALE_NOTE)
 
-    # ----- Supports -----
     doc.heading('Apoyos Utilizados')
     supports = lp.supports_summary(entries)
     if supports['applied']:
@@ -159,7 +142,6 @@ def progress_report_pdf(student, start=None, end=None):
     else:
         doc.text('No se registraron apoyos aplicados durante las clases de este periodo.')
 
-    # ----- Observations -----
     doc.heading('Observaciones del Docente')
     observed = [(e, evaluations[e.evaluation_id]) for e in entries
                 if e.evaluation_id in evaluations and (evaluations[e.evaluation_id].observation or '').strip()]
@@ -170,7 +152,6 @@ def progress_report_pdf(student, start=None, end=None):
     else:
         doc.text('El docente no registró observaciones en las clases de este periodo.')
 
-    # ----- Recommendations -----
     doc.heading('Recomendaciones para las Próximas Clases')
     items = lp.recommendations(entries, subjects)
     for item in items:
@@ -183,5 +164,4 @@ def progress_report_pdf(student, start=None, end=None):
 
 
 def progress_file_name(student):
-    """The download name: the student's pseudonym and the date, never their name (it may travel by e-mail)."""
     return f'informe-avance-{student.pseudonym}-{timezone.localdate():%Y-%m-%d}.pdf'

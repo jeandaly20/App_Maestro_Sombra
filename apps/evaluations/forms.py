@@ -4,7 +4,8 @@ from apps.core.forms import AccessibleFormMixin
 
 from .models import SUPPORT_CHOICES, Evaluation
 
-# The five research-backed questions (see models.py): (field, hint, required to finish, icon per option)
+
+# ------------------------------------------------------------------------------
 QUESTIONS = [
     ('goal_attainment', 'Escala de logro de metas individuales (−2 a +2): compara lo que logró con el objetivo '
      'adaptado para él o ella.', True,
@@ -26,14 +27,8 @@ RADIO_FIELDS = [name for name, *_ in QUESTIONS]
 REQUIRED_TO_FINISH = [name for name, _hint, required, _icons in QUESTIONS if required]
 
 
+# ------------------------------------------------------------------------------
 class EvaluationForm(AccessibleFormMixin, forms.ModelForm):
-    """
-    Post-class questionnaire. A draft may be left incomplete; to finish it the teacher must answer the
-    goal attainment, the support level and the comprehension (the database requires the last two: the
-    evaluations saved before the goal question existed are still valid).
-    """
-
-    # Optional: what the teacher really did in class (never filled from the suggestions or the worksheet's rules)
     supports_applied = forms.MultipleChoiceField(
         label='Apoyos pedagógicos utilizados durante la actividad', choices=SUPPORT_CHOICES, required=False,
         widget=forms.CheckboxSelectMultiple)
@@ -72,18 +67,15 @@ class EvaluationForm(AccessibleFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.finishing = finishing
         for name in RADIO_FIELDS:
-            # Radio cards: no empty "---------" option
             self.fields[name].choices = [c for c in self.fields[name].choices if c[0]]
 
     def objective(self):
-        """The objective the goal question is about: the adapted one of its class, or the worksheet's goal."""
         adaptation = self.instance.adaptation
         lesson = next((item for item in adaptation.lesson_adaptations.all() if item.content.get('adapted_objective')),
                       None)
         return lesson.content['adapted_objective'] if lesson else adaptation.content.get('learning_goal', '')
 
     def questions(self):
-        """The five option-card questions, ready for the template."""
         objective = self.objective()
         return [
             {'number': number, 'field': self[name], 'required': required,

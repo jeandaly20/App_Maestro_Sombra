@@ -29,14 +29,15 @@ from .models import (
 logger = logging.getLogger('maestro_sombra')
 
 
+# ------------------------------------------------------------------------------
 def students_of(teacher):
     return (Student.objects.filter(teacher=teacher, record_status=RecordStatus.ACTIVE)
             .annotate(adaptation_count=Count('adaptations'))
             .order_by('created_at'))
 
 
+# ------------------------------------------------------------------------------
 class StudentListView(LoginRequiredMixin, TemplateView):
-    """The teacher's students with everything recorded about them; registering is a page of its own."""
     template_name = 'students/student_list.html'
 
     def get_context_data(self, **kwargs):
@@ -44,18 +45,14 @@ class StudentListView(LoginRequiredMixin, TemplateView):
         students = students_of(self.request.user)
         context.update({'students': students, 'max_students': MAX_STUDENTS_PER_TEACHER,
                         'is_full': len(students) >= MAX_STUDENTS_PER_TEACHER,
-                        # Given leave: their history is kept until the teacher deletes it for good
                         'former_students': Student.objects.filter(teacher=self.request.user,
                                                                   record_status=RecordStatus.INACTIVE)
                                                           .order_by('-updated_at')})
         return context
 
 
+# ------------------------------------------------------------------------------
 def record_registration_consent(student):
-    """
-    The signed registration form becomes a consent record with exactly its scope (internal treatment, grade and
-    NEE to the AI); an earlier one of the same form is replaced, never widened.
-    """
     previous = student.consents.filter(document_version=REGISTRATION_CONSENT_VERSION, status=ConsentStatus.ACTIVE)
     previous.exclude(signed_file=student.consent_file).update(status=ConsentStatus.REPLACED, revoked_at=timezone.now(),
                                                                signed_file='')
@@ -66,15 +63,14 @@ def record_registration_consent(student):
             signed_file_type=student.consent_file_type)
 
 
+# ------------------------------------------------------------------------------
 class StudentPageMixin(LoginRequiredMixin):
-    """Shared by the register and edit views: the student's record form."""
     model = Student
     form_class = StudentForm
     template_name = 'students/student_page.html'
     success_url = reverse_lazy('student_list')
 
     def get_queryset(self):
-        # A teacher can only open their own students; anyone else gets a 404
         return Student.objects.filter(teacher=self.request.user, record_status=RecordStatus.ACTIVE)
 
     def get_context_data(self, **kwargs):
@@ -97,7 +93,6 @@ class StudentPageMixin(LoginRequiredMixin):
     def form_valid(self, form):
         try:
             with transaction.atomic():
-                # Set before saving, so the database rules (date or document, consent) see the final state
                 replaced = []
                 if form.cleaned_data.get('consent_document'):
                     replaced.append(documents.save_consent(form.instance, form.cleaned_data['consent_document'],
@@ -106,10 +101,9 @@ class StudentPageMixin(LoginRequiredMixin):
                     replaced.append(documents.save_document(form.instance, form.cleaned_data['diagnosis_document'],
                                                             form.document_type, form.document_check))
                 elif form.remove_document:
-                    # Back to "in evaluation": the stored document no longer applies
                     documents.delete_document(form.instance, save=False)
                 elif form.document_check:
-                    form.instance.diagnosis_check = form.document_check  # read again by the form: the data changed
+                    form.instance.diagnosis_check = form.document_check
                 response = super().form_valid(form)
                 if form.cleaned_data.get('consent_document'):
                     record_registration_consent(self.object)
@@ -117,13 +111,12 @@ class StudentPageMixin(LoginRequiredMixin):
                 default_storage.delete(path)
             return response
         except (IntegrityError, InternalError):
-            # The PostgreSQL trigger caught a 4th student (e.g. two tabs saving at once)
             form.add_error(None, f'Un docente puede registrar como máximo {MAX_STUDENTS_PER_TEACHER} estudiantes.')
             return self.form_invalid(form)
 
 
+# ------------------------------------------------------------------------------
 class StudentCreateView(StudentPageMixin, CreateView):
-
     def get(self, request, *args, **kwargs):
         if students_of(request.user).count() >= MAX_STUDENTS_PER_TEACHER:
             messages.info(request, f'Ya registraste el máximo de {MAX_STUDENTS_PER_TEACHER} estudiantes. Da de baja a '
@@ -133,7 +126,6 @@ class StudentCreateView(StudentPageMixin, CreateView):
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        # The teacher is set before validating, so the model can check the 3-student limit
         kwargs['instance'] = Student(teacher=self.request.user)
         return kwargs
 
@@ -145,8 +137,8 @@ class StudentCreateView(StudentPageMixin, CreateView):
         return response
 
 
+# ------------------------------------------------------------------------------
 class StudentUpdateView(StudentPageMixin, UpdateView):
-
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context.update({
@@ -167,13 +159,12 @@ class StudentUpdateView(StudentPageMixin, UpdateView):
         return response
 
 
+# ------------------------------------------------------------------------------
 class StudentDeactivateView(LoginRequiredMixin, View):
-    """Gives a student leave: logical delete, so the history (adaptations, evaluations) is kept."""
-
     def post(self, request, pk):
         student = get_object_or_404(Student, pk=pk, teacher=request.user, record_status=RecordStatus.ACTIVE)
-        documents.delete_document(student, save=False)  # leave: the history stays, the health document goes
-        documents.close_consents(student, delete_files=True)  # and every authorization stops being in force
+        documents.delete_document(student, save=False)
+        documents.close_consents(student, delete_files=True)
         student.record_status = RecordStatus.INACTIVE
         student.save(update_fields=['record_status', 'updated_at'] + documents.DOCUMENT_FIELDS)
         logger.info('Student deactivated: %s by teacher=%s', student.pseudonym, request.user.pk)
@@ -181,11 +172,8 @@ class StudentDeactivateView(LoginRequiredMixin, View):
         return redirect('student_list')
 
 
+# ------------------------------------------------------------------------------
 class StudentDeleteView(LoginRequiredMixin, TemplateView):
-    """
-    Permanent deletion (LOPDP, right to deletion): a confirmation page with everything that will go, then the
-    deletion. Also for a student already given leave, whose data were kept for the history.
-    """
     template_name = 'students/student_delete.html'
 
     def student(self):
@@ -210,11 +198,8 @@ class StudentDeleteView(LoginRequiredMixin, TemplateView):
         return redirect('student_list')
 
 
+# ------------------------------------------------------------------------------
 class StudentProgressView(LoginRequiredMixin, TemplateView):
-    """
-    "Historial de aprendizaje": only the student's own teacher can open it (404 for anyone else). The data is
-    computed here from the final evaluations; observations are never shown in it, nor sent anywhere.
-    """
     template_name = 'students/student_progress.html'
 
     def get_context_data(self, **kwargs):
@@ -225,15 +210,15 @@ class StudentProgressView(LoginRequiredMixin, TemplateView):
         subject = self.request.GET.get('materia', '')
         data = learning_progress.progress(student)
         if subject and subject not in dict(data['subjects']):
-            subject = ''  # an unknown subject shows everything instead of an empty page
+            subject = ''
         if subject:
             data = learning_progress.progress(student, subject)
         context.update({'student': student, **data})
         return context
 
 
+# ------------------------------------------------------------------------------
 def report_period(query):
-    """(start, end, error) from the optional ?desde=&hasta= dates (YYYY-MM-DD) of the progress report."""
     from datetime import date
     dates = []
     for key in ('desde', 'hasta'):
@@ -248,12 +233,8 @@ def report_period(query):
     return start, end, ''
 
 
+# ------------------------------------------------------------------------------
 class StudentProgressReportView(LoginRequiredMixin, View):
-    """
-    The progress report of one student (PDF, APA 7) for the institution: every final evaluation of the period, by
-    subject. Only the student's own teacher (404 for anyone else); every download is logged without the name.
-    """
-
     def get(self, request, pk):
         from apps.evaluations.progress_report import progress_file_name, progress_report_pdf
         student = get_object_or_404(Student, pk=pk, teacher=request.user, record_status=RecordStatus.ACTIVE)
@@ -270,9 +251,8 @@ class StudentProgressReportView(LoginRequiredMixin, View):
         return response
 
 
+# ------------------------------------------------------------------------------
 class StudentRecommendationReviewView(LoginRequiredMixin, View):
-    """The teacher's decision on one current recommendation. Nothing in the student's profile changes."""
-
     def post(self, request, pk):
         from apps.adaptations import learning_progress
         from apps.evaluations.models import RecommendationDecision, RecommendationReview
@@ -280,7 +260,7 @@ class StudentRecommendationReviewView(LoginRequiredMixin, View):
         key, decision = request.POST.get('key', ''), request.POST.get('decision', '')
         current = {item['key']: item for item in learning_progress.progress(student)['recommendations']}
         if key not in current or decision not in RecommendationDecision.values:
-            raise Http404  # only a recommendation the system shows now can be reviewed
+            raise Http404
         RecommendationReview.objects.update_or_create(
             student=student, key=key, defaults={'evidence': current[key]['fingerprint'], 'decision': decision})
         logger.info('Recommendation reviewed for %s by teacher=%s', student.pseudonym, request.user.pk)
@@ -291,9 +271,8 @@ class StudentRecommendationReviewView(LoginRequiredMixin, View):
         return redirect(f'{target}?materia={subject}#recomendaciones' if subject else f'{target}#recomendaciones')
 
 
+# ------------------------------------------------------------------------------
 class StudentDocumentView(LoginRequiredMixin, View):
-    """Opens the diagnosis document, decrypted, only for the student's teacher. Every opening is logged."""
-
     def get(self, request, pk):
         student = get_object_or_404(Student, pk=pk, teacher=request.user, record_status=RecordStatus.ACTIVE)
         if not student.has_document:
@@ -305,9 +284,8 @@ class StudentDocumentView(LoginRequiredMixin, View):
         return response
 
 
+# ------------------------------------------------------------------------------
 class StudentConsentView(LoginRequiredMixin, View):
-    """Opens the signed authorization, decrypted, only for the student's teacher. Every opening is logged."""
-
     def get(self, request, pk):
         student = get_object_or_404(Student, pk=pk, teacher=request.user, record_status=RecordStatus.ACTIVE)
         if not student.has_signed_consent:
@@ -319,12 +297,8 @@ class StudentConsentView(LoginRequiredMixin, View):
         return response
 
 
+# ------------------------------------------------------------------------------
 class StudentConsentFormView(LoginRequiredMixin, View):
-    """
-    The printable authorization for the representative to sign, with the student's name and grade as typed in the
-    record form, so the signed copy can be checked against them. POST: the name never travels in a URL.
-    """
-
     def post(self, request):
         name = ' '.join(request.POST.get('name', '').split())[:120]
         grade = request.POST.get('grade', '')
@@ -345,8 +319,8 @@ RECORDS_CONFIDENTIAL = ('Este documento es confidencial: contiene datos personal
                         'institución.')
 
 
+# ------------------------------------------------------------------------------
 def record_rows(student):
-    """(label, value) rows of one student's record."""
     check = student.document_check
     if student.has_signed_consent:
         signed_at = student.diagnosis_consent_at
@@ -373,7 +347,6 @@ def record_rows(student):
 
 
 def records_pdf(students, teacher, title):
-    """The students' records as PDF bytes (APA 7, core.apa), or None if the document could not be built."""
     from apps.core.apa import ApaDocument
     try:
         students = list(students)
@@ -389,16 +362,12 @@ def records_pdf(students, teacher, title):
         if not students:
             doc.text('No hay estudiantes registrados.')
         return doc.pdf()
-    except Exception as error:  # noqa: BLE001 - the caller tells the teacher
-        logger.error('Student records PDF could not be built: %s', type(error).__name__)  # never the data itself
+    except Exception as error:  # noqa: BLE001
+        logger.error('Student records PDF could not be built: %s', type(error).__name__)
         return None
 
 
 def file_entries(student, teacher):
-    """
-    [(file name, bytes)] of one student's complete file: the record (PDF), the diagnosis document and the signed
-    authorization (decrypted) and the progress report when there are final evaluations. None if the record fails.
-    """
     from apps.evaluations.progress_report import progress_report_pdf
     record = records_pdf([student], teacher, f'Expediente de {student.name}')
     if record is None:
@@ -412,13 +381,12 @@ def file_entries(student, teacher):
         extension = documents.EXTENSIONS.get(student.consent_file_type, 'bin')
         entries.append((f'3 - Autorizacion firmada del representante.{extension}', documents.read_consent(student)))
     progress = progress_report_pdf(student)
-    if progress is not None:  # only when there are final evaluations
+    if progress is not None:
         entries.append(('4 - Informe de avance del estudiante.pdf', progress))
     return entries
 
 
 def zip_download(files, name):
-    """A ZIP of [(path inside, bytes)] as a private download that the browser does not keep."""
     archive = BytesIO()
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as zipped:
         for path, content in files:
@@ -429,12 +397,8 @@ def zip_download(files, name):
     return response
 
 
+# ------------------------------------------------------------------------------
 class StudentFileView(LoginRequiredMixin, View):
-    """
-    One student's complete file as a ZIP (file_entries). Personal data of a minor: only their teacher, every
-    download is logged.
-    """
-
     def get(self, request, pk):
         student = get_object_or_404(students_of(request.user), pk=pk)
         entries = file_entries(student, request.user)
@@ -446,12 +410,8 @@ class StudentFileView(LoginRequiredMixin, View):
         return zip_download(entries, f'expediente-{student.pseudonym}.zip')
 
 
+# ------------------------------------------------------------------------------
 class StudentFilesView(LoginRequiredMixin, View):
-    """
-    The complete files of all the teacher's students in one ZIP: a folder per student (by pseudonym) with the same
-    content as their own download. Only the teacher's active students; every download is logged.
-    """
-
     def get(self, request):
         students = list(students_of(request.user))
         if not students:
@@ -469,16 +429,13 @@ class StudentFilesView(LoginRequiredMixin, View):
         return zip_download(files, f'expedientes-{timezone.localdate():%Y-%m-%d}.zip')
 
 
+# ------------------------------------------------------------------------------
 def own_student(request, pk):
     return get_object_or_404(Student, pk=pk, teacher=request.user, record_status=RecordStatus.ACTIVE)
 
 
+# ------------------------------------------------------------------------------
 class StudentConsentCreateView(LoginRequiredMixin, View):
-    """
-    Registers an authorization signed by the legal representative, with the treatments it covers. The teacher
-    uploads a document a legal professional reviewed: the app neither writes nor approves legal texts.
-    """
-
     def post(self, request, pk):
         student = own_student(request, pk)
         form = StudentConsentForm(request.POST, request.FILES)
@@ -498,9 +455,8 @@ class StudentConsentCreateView(LoginRequiredMixin, View):
         return redirect('student_edit', pk=student.pk)
 
 
+# ------------------------------------------------------------------------------
 class StudentConsentRevokeView(LoginRequiredMixin, View):
-    """The representative withdrew an authorization: it stops being in force at once (its file is kept)."""
-
     def post(self, request, pk, consent_pk):
         student = own_student(request, pk)
         consent = get_object_or_404(StudentConsent, pk=consent_pk, student=student, status=ConsentStatus.ACTIVE)
@@ -512,9 +468,8 @@ class StudentConsentRevokeView(LoginRequiredMixin, View):
         return redirect('student_edit', pk=student.pk)
 
 
+# ------------------------------------------------------------------------------
 class StudentConsentFileView(LoginRequiredMixin, View):
-    """Opens a signed authorization, decrypted, only for the student's teacher. Every opening is logged."""
-
     def get(self, request, pk, consent_pk):
         student = own_student(request, pk)
         consent = get_object_or_404(StudentConsent, pk=consent_pk, student=student)

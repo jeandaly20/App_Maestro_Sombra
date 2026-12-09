@@ -1,7 +1,3 @@
-"""
-"Adaptar clase" with plans in Word and in PDF, and the adapted class given back in the teacher's format
-(Excel, PDF or Word). Made-up plans and students only.
-"""
 import io
 from datetime import date
 from unittest import mock
@@ -28,6 +24,7 @@ SESSIONS = [('Sesión 1', 'Las partes de la planta'), ('Sesión 2', 'La raíz y 
             ('Sesión 3', 'Las hojas y la flor')]
 
 
+# ------------------------------------------------------------------------------
 def plan_lines():
     lines = ['Semana 1']
     for label, title in SESSIONS:
@@ -63,6 +60,7 @@ def pdf_plan():
     return buffer.getvalue()
 
 
+# ------------------------------------------------------------------------------
 class PlanFormatTests(SimpleTestCase):
     def test_a_word_plan_is_read_session_by_session(self):
         found = lesson_plan.sessions(word_plan())
@@ -83,6 +81,7 @@ class PlanFormatTests(SimpleTestCase):
             lesson_plan.sessions(b'PK\x03\x04 archivo roto')
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class AdaptedClassFormatTests(TestCase):
     @classmethod

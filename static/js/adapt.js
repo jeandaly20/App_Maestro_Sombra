@@ -1,4 +1,3 @@
-// Adapt material: input type tabs, recommended rules, status polling, color filter and guided reading.
 'use strict';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -11,7 +10,6 @@ function setUpForm() {
     const form = document.querySelector('[data-adapt-form]');
     if (!form) return;
 
-    // Input type: the photos of the notebook (several) or one PDF / Word file
     const fileInput = form.querySelector('input[name="file"]');
     const photoInput = form.querySelector('input[name="photos"]');
     const fileZone = form.querySelector('[data-file-zone]');
@@ -31,7 +29,6 @@ function setUpForm() {
             help.textContent = helpTexts[type];
         }
     };
-    // How many photos were chosen, and never more than the limit
     if (photoInput) {
         const counter = form.querySelector('[data-photo-count]');
         const original = counter.textContent;
@@ -51,7 +48,6 @@ function setUpForm() {
 
     syncStudentRules(form);
 
-    // Avoid double submissions while the file uploads
     form.addEventListener('submit', () => {
         const button = form.querySelector('[data-submit]');
         button.disabled = true;
@@ -75,11 +71,9 @@ function setUpPolling() {
                 window.location.reload();
                 return;
             }
-            // What the AI is doing now ("Leyendo el material…", "Adaptando la ficha 2 de 3…")
             if (progress() && data.progress) progress().textContent = data.progress;
             lastProgress = progress() ? progress().textContent : '';
         } catch (error) {
-            // No connection: the work goes on in the server; say so and keep trying
             if (progress()) {
                 if (!offline) lastProgress = progress().textContent;
                 progress().textContent = 'Sin conexión con el servidor, reintentando… La adaptación sigue en curso.';
@@ -95,7 +89,6 @@ function setUpComparisonTools() {
     const adapted = document.querySelector('[data-adapted]');
     if (!adapted) return;
 
-    // Color filter: preview at once and save it for the PDF
     const filterForm = document.querySelector('[data-color-filter-form]');
     if (filterForm) {
         filterForm.addEventListener('submit', async (event) => {
@@ -105,12 +98,10 @@ function setUpComparisonTools() {
             body.set('color_filter', value);
             adapted.className = adapted.className.replace(/adapted--\w+/, `adapted--${value.toLowerCase()}`);
             filterForm.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.value === value)));
-            // getAttribute: the form has an input named "action", which hides form.action
             await fetch(filterForm.getAttribute('action'), { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } });
         });
     }
 
-    // Guided reading: highlights one part at a time; arrows or the button move forward
     const worksheet = adapted.querySelector('[data-worksheet]');
     const toggle = document.querySelector('[data-guided-reading]');
     const lines = [...worksheet.querySelectorAll('[data-reading-line]')];
@@ -140,7 +131,6 @@ function setUpComparisonTools() {
         if (event.key === 'Escape') toggle.click();
     });
 
-    // Regenerating takes a few seconds: tell the teacher
     const regenerate = document.querySelector('[data-regenerate]');
     if (regenerate) {
         regenerate.addEventListener('submit', () => {
@@ -151,7 +141,7 @@ function setUpComparisonTools() {
     }
 }
 
-// The rules block of each chosen student (one per student, ticked with their own recommended rules)
+// ------------------------------------------------------------------------------
 function syncStudentRules(form) {
     const blocks = [...form.querySelectorAll('[data-rules-for]')];
     if (!blocks.length) return;

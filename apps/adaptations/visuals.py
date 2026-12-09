@@ -1,11 +1,3 @@
-"""
-Visual supports drawn by the system (not by the AI).
-
-The AI only chooses the type of support and its numbers, taken from the worksheet
-(e.g. a circle in 4 parts with 3 shaded). This module draws it, so the picture always
-matches the data exactly. The approved scope excludes AI-generated artwork, and the
-free Gemini API has no image-generation quota.
-"""
 import base64
 import io
 import math
@@ -31,6 +23,7 @@ LIGHT = (240, 243, 255)
 WIDTH, HEIGHT = 720, 320
 
 
+# ------------------------------------------------------------------------------
 def _font(size, bold=False):
     path = finders.find('fonts/AtkinsonHyperlegible-Bold.ttf' if bold else 'fonts/AtkinsonHyperlegible-Regular.ttf')
     return ImageFont.truetype(path, size) if path else ImageFont.load_default()
@@ -39,12 +32,8 @@ def _font(size, bold=False):
 INVALID = object()
 
 
+# ------------------------------------------------------------------------------
 def _int(value, low, high, missing=INVALID):
-    """
-    The whole number as given when it is within [low, high]; `missing` when it was not given; otherwise INVALID.
-    Never moved into the range: a drawing must show the worksheet's own numbers, so 5 × 14 is never drawn as
-    10 × 14, nor a fraction of 40 parts with 12. A number that cannot be drawn leaves the step without drawing.
-    """
     if value is None or value == '':
         return missing
     try:
@@ -55,7 +44,6 @@ def _int(value, low, high, missing=INVALID):
 
 
 def clean_visual(spec):
-    """Validates the AI's choice. Returns a safe spec, or None if it cannot be drawn exactly as asked."""
     if not isinstance(spec, dict) or spec.get('type') not in TYPES or spec.get('type') == 'NONE':
         return None
     kind = spec['type']
@@ -73,7 +61,7 @@ def clean_visual(spec):
         if INVALID in (start, end) or not isinstance(marks, list) or len(marks) > 5:
             return None
         marks = [_int(mark, start, end) for mark in marks]
-        if INVALID in marks:  # a mark off the line would simply vanish from the drawing
+        if INVALID in marks:
             return None
         return {'type': kind, 'start': start, 'end': end, 'marks': marks}
     if kind == 'COUNT':
@@ -83,7 +71,6 @@ def clean_visual(spec):
             return None
         return {'type': kind, 'count': count, 'crossed': crossed}
     if kind == 'MULTIPLICATION_GRID':
-        # Factors of 2 digits, as in the worksheets that multiply by decomposing into tens and units
         a, b = _int(spec.get('a'), 10, 99), _int(spec.get('b'), 10, 99)
         if INVALID in (a, b):
             return None
@@ -190,12 +177,10 @@ def _sequence(draw, spec):
 
 
 def _multiplication_grid(draw, spec):
-    """a × b split into tens and units: the factors on the edges, the partial products inside (or empty)."""
     a_parts, b_parts = [spec['a'] // 10 * 10, spec['a'] % 10], [spec['b'] // 10 * 10, spec['b'] % 10]
     cell, edge = 92, 64
     x0, y0 = 110, 22
     label, number = _font(30, bold=True), _font(30)
-    # Edges: the second factor on top (orange), the first one on the left
     for column, value in enumerate(b_parts):
         box = [x0 + edge + column * cell, y0, x0 + edge + (column + 1) * cell, y0 + edge]
         draw.rounded_rectangle(box, radius=10, outline=SHADE, width=5)
@@ -232,6 +217,7 @@ RENDERERS = {
 }
 
 
+# ------------------------------------------------------------------------------
 def render_png(spec):
     image = Image.new('RGB', (WIDTH, HEIGHT), 'white')
     RENDERERS[spec['type']](ImageDraw.Draw(image), spec)
@@ -241,5 +227,4 @@ def render_png(spec):
 
 
 def data_uri(spec):
-    """PNG as a data: URI, used both on screen and inside the PDF."""
     return 'data:image/png;base64,' + base64.b64encode(render_png(spec)).decode()

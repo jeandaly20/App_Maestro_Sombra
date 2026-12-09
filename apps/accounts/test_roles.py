@@ -1,7 +1,3 @@
-"""
-Administrator and teacher are separate roles, although they share one table of users: an administrator works
-only in /admin/ and never as a teacher. Made-up accounts only.
-"""
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -9,6 +5,7 @@ from django.utils import timezone
 from .models import Teacher
 
 
+# ------------------------------------------------------------------------------
 class RoleTests(TestCase):
     @classmethod
     def setUpTestData(cls):

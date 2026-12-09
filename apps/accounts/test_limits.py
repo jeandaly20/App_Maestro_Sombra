@@ -1,7 +1,3 @@
-"""
-Request limits on the forms that create accounts or send e-mails, kept in the shared cache (PostgreSQL), so every
-server process sees the same counters. Made-up accounts only.
-"""
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase
@@ -14,6 +10,7 @@ from .models import Teacher
 PASSWORD = 'Clave-de-prueba-2026'
 
 
+# ------------------------------------------------------------------------------
 class SharedCacheTests(TestCase):
     def test_the_cache_lives_in_the_database(self):
         from django.conf import settings
@@ -22,6 +19,7 @@ class SharedCacheTests(TestCase):
         self.assertEqual(cache.get('prueba-compartida'), 7)
 
 
+# ------------------------------------------------------------------------------
 class RegisterLimitTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -41,6 +39,7 @@ class RegisterLimitTests(TestCase):
         self.assertFalse(Teacher.objects.filter(email=f'limite{views.ACCOUNTS_PER_IP}@maestrosombra.test').exists())
 
 
+# ------------------------------------------------------------------------------
 class PasswordResetLimitTests(TestCase):
     @classmethod
     def setUpTestData(cls):

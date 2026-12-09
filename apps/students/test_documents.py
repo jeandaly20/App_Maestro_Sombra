@@ -1,7 +1,3 @@
-"""
-The diagnosis document and the signed authorization: stored encrypted, read locally (PDF text or OCR on this
-server) and checked against the student. Made-up names and documents only; the OCR tests need Tesseract.
-"""
 import io
 import unittest
 from datetime import date
@@ -22,6 +18,7 @@ from .models import Student
 OCR = documents.tesseract() is not None
 
 
+# ------------------------------------------------------------------------------
 def digital_pdf(lines):
     buffer = io.BytesIO()
     page = canvas.Canvas(buffer, pagesize=A4)
@@ -31,6 +28,7 @@ def digital_pdf(lines):
     return buffer.getvalue()
 
 
+# ------------------------------------------------------------------------------
 class DocumentCheckTests(SimpleTestCase):
     def student(self, **values):
         return Student(name='Valentina Ficticia Mora', grade='EGB_4', conditions=['DYSLEXIA'],
@@ -62,6 +60,7 @@ class DocumentCheckTests(SimpleTestCase):
         self.assertIsNone(documents.detect_type(b'<html>'))
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class EncryptedStorageTests(TestCase):
     def test_the_document_is_stored_encrypted_and_read_back(self):
@@ -74,13 +73,13 @@ class EncryptedStorageTests(TestCase):
         documents.save_document(student, ContentFile(content), 'application/pdf', check={'readable': True})
         self.addCleanup(default_storage.delete, student.diagnosis_file)
         with default_storage.open(student.diagnosis_file, 'rb') as stored:
-            self.assertNotIn(b'Informe ficticio', stored.read())  # encrypted on disk
+            self.assertNotIn(b'Informe ficticio', stored.read())
         self.assertEqual(documents.read_document(student), content)
 
 
+# ------------------------------------------------------------------------------
 @unittest.skipUnless(OCR, 'Tesseract no está instalado en este equipo')
 class SignedAuthorizationTests(SimpleTestCase):
-    """The printed form, filled or not, read by the local OCR."""
     NAME, GRADE = 'Valentina Ficticia Mora', '4.º de EGB'
 
     def form_image(self):
@@ -98,7 +97,7 @@ class SignedAuthorizationTests(SimpleTestCase):
         for label in (consent.SIGNATURE_LABEL, consent.NAME_LABEL):
             left, top, right, bottom, scale = consent.find_label(words, label)
             start = right + 60 * scale
-            for offset in range(0, int(140 * scale), max(1, int(6 * scale))):  # a scribble over the blank
+            for offset in range(0, int(140 * scale), max(1, int(6 * scale))):
                 draw.line([(start + offset, bottom - 12 * scale), (start + offset + 18 * scale, bottom - 2 * scale)],
                           fill=0, width=max(2, int(1.5 * scale)))
         return image

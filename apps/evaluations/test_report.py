@@ -1,7 +1,3 @@
-"""
-The report of a finished evaluation, for the school's paperwork: a PDF that downloads by itself when the teacher
-finishes the evaluation, and that can be downloaded again from it. Made-up students and classes only.
-"""
 from datetime import date
 
 from django.core.files.base import ContentFile
@@ -22,6 +18,7 @@ NAME = 'Estudiante Ficticio Prueba'
 OBSERVATION = 'Resolvió dos de cinco actividades con material concreto.'
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class EvaluationReportTests(TestCase):
     @classmethod
@@ -69,7 +66,7 @@ class EvaluationReportTests(TestCase):
         page = self.client.get(response['Location']).content.decode()
         url = reverse('evaluation_report', args=[self.adaptation.pk])
         self.assertIn(f'href="{url}" data-auto-download', page)
-        self.assertNotIn('data-auto-download', self.client.get(response['Location']).content.decode())  # only once
+        self.assertNotIn('data-auto-download', self.client.get(response['Location']).content.decode())
 
     def test_the_report_is_a_pdf_named_without_the_student(self):
         self.finish()

@@ -1,6 +1,5 @@
 from django.db import migrations
 
-# Ecuadorian General Basic Education subjects (names are shown to the user)
 SUBJECTS = [
     ('Matemática', 'MAT'),
     ('Lengua y Literatura', 'LEN'),
@@ -23,7 +22,6 @@ def unload(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ('materials', '0001_initial'),
     ]

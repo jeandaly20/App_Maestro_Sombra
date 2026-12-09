@@ -70,7 +70,6 @@
 </section>
 {% else %}
 
-{# ---------- Where we are: every student, their class and their worksheet ---------- #}
 <nav class="wizard" aria-label="Revisión de la clase">
     <ol class="wizard__students">
         {% for item in adaptations %}
@@ -91,7 +90,6 @@
 </nav>
 
 {% if step == '1' %}
-{# ---------- Step 1: the adapted class, as it will be in its file; the teacher can correct it ---------- #}
 <form method="post" action="{% url 'lesson_save' selected.pk %}" class="card class-sheet" data-draft="clase-{{ selected.pk }}">
     {% csrf_token %}
     <header class="class-sheet__header">
@@ -168,7 +166,6 @@
 </form>
 
 {% elif step == '2' %}
-{# ---------- Step 2: the student's worksheet, without leaving the class ---------- #}
 <div class="wizard-step-header">
     <a class="button button--ghost" href="?a={{ selected.pk }}&amp;paso=1"><span class="icon" aria-hidden="true">arrow_back</span>Volver a la clase de {{ selected.student.name }}</a>
     <h2><span class="lesson-step__number">2</span>Revisa la ficha de {{ selected.student.name }}
@@ -184,7 +181,6 @@
 {% endif %}
 
 {% else %}
-{# ---------- Step 3: everything approved ---------- #}
 <section class="card lesson-done" aria-labelledby="done-title">
     <span class="icon lesson-done__icon" aria-hidden="true">task_alt</span>
     <h2 id="done-title">La clase completa está lista</h2>

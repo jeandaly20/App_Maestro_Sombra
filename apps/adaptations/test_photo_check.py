@@ -1,9 +1,3 @@
-"""
-Photos of book pages: checked locally (photo_check) before anything is sent to the AI. The page is sent as it is
-unless the FULL name of one of the teacher's registered students appears in it; then it is refused and the teacher
-sees where. Colours, fonts, drawings, handwriting and the book's example names never stop a page.
-Made-up pages; Gemini simulated. Needs the local Tesseract reader.
-"""
 import io
 import math
 import unittest
@@ -35,12 +29,12 @@ EXERCISE = ['Lee el texto y responde las preguntas.', 'El perro de Ana juega en 
             'Su dueño lo cuida mucho y lo lleva al veterinario.', '1. Subraya los sustantivos del texto.',
             '2. Escribe tres sustantivos comunes en tu cuaderno.', '3. Clasifica las palabras: perro, Quito, mesa.',
             '4. Escribe una oración con un sustantivo propio.']
-OTHER = 'Pedro Andrade Ruiz'  # a registered student who is not on the page
+OTHER = 'Pedro Andrade Ruiz'
 READY = tesseract() is not None and PRINT.exists() and HAND.exists()
 
 
+# ------------------------------------------------------------------------------
 def blue_drawing(draw, cx, cy, r, answer=False):
-    """A mandala printed in thin blue lines, like the book's; optionally an answer written in blue pen inside."""
     blue = (55, 110, 175)
     for k in (1.0, 0.92, 0.55):
         draw.ellipse((cx - r * k, cy - r * k, cx + r * k, cy + r * k), outline=blue, width=4)
@@ -64,7 +58,7 @@ def page(*, printed_name=False, first_name=False, filled_name=False, blue_answer
     if printed_name:
         draw.text((90, y), f'Estudiante: {NAME}', fill='black', font=ImageFont.truetype(str(PRINT), 30))
         y += 60
-    if first_name:  # the book's example: a first name alone
+    if first_name:
         draw.text((90, y), 'Ximena compra 3 lápices y 2 cuadernos.', fill='black', font=ImageFont.truetype(str(PRINT), 30))
         y += 60
     if filled_name:
@@ -80,7 +74,7 @@ def page(*, printed_name=False, first_name=False, filled_name=False, blue_answer
         y += 60
     if mandala is not None:
         blue_drawing(draw, 620, y + 330, 280, answer=mandala == 'answer')
-    if coloured:  # printed colour that must not be taken for handwriting: a leaf, an orange frame, a red box
+    if coloured:
         draw.ellipse((300, y + 20, 420, y + 80), fill=(80, 170, 70))
         draw.rectangle((500, y + 10, 760, y + 120), outline=(230, 120, 40), width=8)
         draw.rounded_rectangle((820, y + 20, 920, y + 90), radius=10, fill=(200, 40, 40))
@@ -99,8 +93,8 @@ def scanned_pdf(image):
     return buffer.getvalue()
 
 
+# ------------------------------------------------------------------------------
 class FullNameTests(unittest.TestCase):
-    """Which words of a line make a registered student's full name (no reader needed)."""
     def marked(self, line, names=(NAME,)):
         words = [{'text': w} for w in line.split()]
         return [words[i]['text'] for i in photo_check.full_names(words, names)]
@@ -117,6 +111,7 @@ class FullNameTests(unittest.TestCase):
         self.assertEqual(self.marked('Ximena Ximena'), [])
 
 
+# ------------------------------------------------------------------------------
 @unittest.skipUnless(READY, 'needs the local Tesseract reader and the test fonts')
 class PhotoCheckTests(TestCase):
     def test_a_clean_page_is_allowed_as_it_is(self):
@@ -142,7 +137,7 @@ class PhotoCheckTests(TestCase):
         self.assertIn('nombre completo de un estudiante registrado', result.message)
         self.assertIn(photo_check.ASK_CLEAN_PAGE, result.message)
         self.assertTrue(result.preview().startswith('data:image/jpeg;base64,'))
-        self.assertNotIn('Ximena', result.message)  # the message never repeats the data
+        self.assertNotIn('Ximena', result.message)
 
     def test_without_the_local_reader_nothing_is_sent(self):
         with mock.patch('apps.students.documents.tesseract', return_value=None):
@@ -166,6 +161,7 @@ class PhotoCheckTests(TestCase):
         self.assertIn('Página 1 del PDF escaneado', scan.message)
 
 
+# ------------------------------------------------------------------------------
 @unittest.skipUnless(READY, 'needs the local Tesseract reader and the test fonts')
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class PhotoUploadTests(TestCase):
@@ -236,7 +232,7 @@ class PhotoUploadTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn('Por privacidad no se envía a la IA', form.errors['photos'][0])
         self.assertTrue(form.privacy_previews['photos'].startswith('data:image/jpeg;base64,'))
-        self.assertEqual(OriginalMaterial.objects.count(), before)  # nothing stored
+        self.assertEqual(OriginalMaterial.objects.count(), before)
 
     def adapt(self, image):
         material = OriginalMaterial(teacher=self.teacher, subject=self.language, title='Sustantivos',
@@ -258,7 +254,7 @@ class PhotoUploadTests(TestCase):
     def test_a_clean_photo_is_sent_and_adapted(self):
         material, images, fake = self.adapt(page())
         self.assertEqual(material.status, MaterialStatus.PROCESSED, material.ai_error)
-        self.assertEqual(len(images), 1)  # the photo, once, as it is
+        self.assertEqual(len(images), 1)
         self.assertNotIn(NAME, fake.everything())
 
     def test_a_photo_with_data_never_reaches_gemini(self):

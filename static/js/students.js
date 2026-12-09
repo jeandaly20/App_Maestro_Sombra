@@ -1,9 +1,6 @@
-// Student registry: live age, directory filters and leave confirmation.
-// Names are encrypted in the database, so filtering happens here, in the teacher's browser.
 'use strict';
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Long observations in the directory: the first lines, and "Ver más" only when there is more to read
     document.querySelectorAll('[data-notes-toggle]').forEach((button) => {
         const notes = document.getElementById(button.getAttribute('aria-controls'));
         if (!notes) return;
@@ -21,7 +18,6 @@ document.addEventListener('DOMContentLoaded', () => {
         window.addEventListener('resize', check);
     });
 
-    // Shows the age as soon as the birth date is chosen
     document.querySelectorAll('[data-age-for]').forEach((hint) => {
         const input = document.getElementById(hint.dataset.ageFor);
         if (!input) return;
@@ -47,7 +43,6 @@ document.addEventListener('DOMContentLoaded', () => {
         update();
     });
 
-    // "In evaluation" has no report yet: its date and file are hidden and cleared
     const source = document.getElementById('id_diagnosis_source');
     const details = document.querySelectorAll('[data-diagnosis-details]');
     if (source && details.length) {
@@ -64,9 +59,6 @@ document.addEventListener('DOMContentLoaded', () => {
         toggleDetails();
     }
 
-    // Combinations this version does not cover are disabled as soon as one of them is ticked (same rules as the
-    // model and the database: no DEA with intellectual disability yet, one intellectual disability level).
-    // A ticked box is never unticked here: nothing already chosen is removed.
     const learningDisorders = ['DYSLEXIA', 'DYSCALCULIA'];
     const intellectual = ['ID_MILD', 'ID_MODERATE'];
     const conditionBoxes = [...document.querySelectorAll('input[name="conditions"]')];
@@ -92,8 +84,6 @@ document.addEventListener('DOMContentLoaded', () => {
         blockConflicts();
     }
 
-    // The authorization is printed with the student's name and grade: they are copied from the record form
-    // into the small download form (POST), and asked for first when empty
     const consentForm = document.querySelector('[data-consent-form]');
     const consentMissing = document.querySelector('[data-consent-missing]');
     if (consentForm) {
@@ -111,7 +101,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Directory: search box + group chips
     const cards = [...document.querySelectorAll('[data-student]')];
     const search = document.querySelector('[data-directory-search]');
     const chips = [...document.querySelectorAll('[data-filter]')];

@@ -1,7 +1,3 @@
-"""
-The progress report of a student (every final evaluation in one PDF for the institution) and the APA 7 style shared
-by the documents for the institution. Made-up students and classes only.
-"""
 import io
 import zipfile
 from datetime import date, datetime, timedelta
@@ -22,17 +18,19 @@ from . import progress_report
 from .models import Evaluation, EvaluationStatus
 
 NAME = 'Estudiante Ficticio Avance'
-RESULTS = [  # (week, goal, level, support, observation)
+RESULTS = [
     (19, 'LESS', 'NOT_YET', 'CONSTANT_SUPPORT', 'Con tiras de papel comparó dos fracciones.'),
     (20, 'EXPECTED', 'NEAR', 'FREQUENT_SUPPORT', ''),
     (21, 'MORE', 'ACHIEVES', 'OCCASIONAL_SUPPORT', 'Explicó cómo contó los cuadros.'),
 ]
 
 
+# ------------------------------------------------------------------------------
 def text_of(pdf):
     return ' '.join(' '.join((page.extract_text() or '').split()) for page in PdfReader(io.BytesIO(pdf)).pages)
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class ProgressReportTests(TestCase):
     @classmethod
@@ -85,7 +83,7 @@ class ProgressReportTests(TestCase):
         self.assertIn('Del 05/10/2026 al 31/10/2026', text)
         self.assertIn('Semana 20', text)
         self.assertNotIn('Semana 19', text)
-        self.assertIn('Información insuficiente', text)  # two classes: no trend
+        self.assertIn('Información insuficiente', text)
 
     def test_a_period_without_evaluations_or_with_wrong_dates_explains_why(self):
         back = reverse('student_progress', args=[self.student.pk])
@@ -130,10 +128,9 @@ class ProgressReportTests(TestCase):
                          zipfile.ZipFile(io.BytesIO(response.content)).namelist())
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class ApaDocumentsTests(TestCase):
-    """The documents for the institution share the APA 7 style: Times New Roman 12 in black."""
-
     @classmethod
     def setUpTestData(cls):
         cls.teacher = Teacher.objects.create_user('docente.apa@maestrosombra.test', None, full_name='Docente APA',
@@ -142,7 +139,6 @@ class ApaDocumentsTests(TestCase):
                 conditions=['DYSCALCULIA'], diagnosis_source='IN_EVALUATION').save()
 
     def fonts_of(self, pdf):
-        """The fonts of the text (reportlab lists its default Helvetica on every page, even when nothing uses it)."""
         found = set()
         for page in PdfReader(io.BytesIO(pdf)).pages:
             for font in (page['/Resources'].get('/Font') or {}).values():
@@ -167,12 +163,13 @@ class ApaDocumentsTests(TestCase):
         self.assertTrue(fonts and all('Times' in font for font in fonts), fonts)
 
     def test_margins_and_size_follow_apa(self):
-        self.assertAlmostEqual(apa.MARGIN, 72, places=0)  # one inch
+        self.assertAlmostEqual(apa.MARGIN, 72, places=0)
         self.assertEqual(apa.SIZE, 12)
-        self.assertEqual(apa.styles()['body'].leading, 2 * apa.SIZE)  # double spacing
+        self.assertEqual(apa.styles()['body'].leading, 2 * apa.SIZE)
         self.assertEqual(apa.styles()['h1'].textColor, apa.BLACK)
 
 
+# ------------------------------------------------------------------------------
 class PeriodTests(TestCase):
     def test_period_label(self):
         start = date(2026, 9, 1)

@@ -1,17 +1,3 @@
-"""
-One module per SEN condition (NEE) for the adapted worksheet.
-
-The rules of udl_rules.py tell the AI what to do; a module makes them verifiable:
-
-- fields: what the condition adds to the worksheet's JSON, required, so the AI cannot leave it out
-  (a routine for ASD, minutes per block for ADHD, a worked example for intellectual disability...);
-- instructions: how to fill those fields, in the prompt;
-- checks: done in code after the answer (sentence length, a keyword in every step, no figurative
-  language...). If a check fails the AI is asked once to correct exactly that.
-
-A student with several conditions gets the fields and checks of all of them; where two limits differ, the
-stricter one applies (the same "most protective wins" order as udl_rules.PROTECTIVE_ORDER).
-"""
 import copy
 import re
 import unicodedata
@@ -21,8 +7,8 @@ from apps.core.choices import Condition
 STRING = {'type': 'STRING'}
 INTEGER = {'type': 'INTEGER'}
 
-# ---------- What each condition adds to the JSON ----------
 
+# ------------------------------------------------------------------------------
 MODULES = {
     Condition.DYSLEXIA: {
         'step_fields': {},
@@ -112,18 +98,18 @@ MODULES = {
     },
 }
 
-# Discalculia, TDAH and intellectual disability: a step asks for ONE operation (only steps with numbers)
+
+# ------------------------------------------------------------------------------
 ONE_OPERATION_RULE = ('Cada paso con números pide UNA sola operación (multiplicar, sumar, restar o dividir): si la '
                       'actividad de la guía tiene dos (por ejemplo "multiplica 55 por 55 y suma las partes"), '
                       'divídela en dos pasos seguidos.')
-# For every student, whatever the condition
 GENERAL_RULES = ('Las preguntas de comprobación nunca son de sí o no ni tienen opciones como "Tal vez", "No sé" o '
                  '"Ninguna", y no preguntan algo que la ficha ya responde tal cual. La pista de un paso que pide '
                  'buscar o descubrir algo no menciona números ni la respuesta: da una estrategia.')
 
 
+# ------------------------------------------------------------------------------
 def total_minutes(content):
-    """Minutes of the whole worksheet when its steps carry them (ADHD), else None."""
     minutes = [s.get('minutes') for s in content.get('steps', []) if isinstance(s.get('minutes'), int)]
     return sum(minutes) or None
 
@@ -133,7 +119,6 @@ def modules_for(conditions):
 
 
 def schema_for(base_schema, conditions):
-    """The worksheet JSON schema with the fields of every condition of the student, required."""
     schema = copy.deepcopy(base_schema)
     step = schema['properties']['steps']['items']
     for module in modules_for(conditions):
@@ -151,13 +136,11 @@ def needs_one_operation(conditions):
 
 
 def sentence_limit(conditions):
-    """The strictest words-per-sentence limit of the student's conditions, or None."""
     limits = [m['sentence_limit'] for m in modules_for(conditions) if m.get('sentence_limit')]
     return min(limits) if limits else None
 
 
 def instructions_for(conditions):
-    """How to fill the condition fields, for the prompt."""
     lines = [module['instructions'] for module in modules_for(conditions)]
     if needs_one_operation(conditions):
         lines.append(ONE_OPERATION_RULE)
@@ -171,12 +154,10 @@ def instructions_for(conditions):
     return 'Campos propios de las condiciones del estudiante (obligatorios):\n' + '\n'.join(f'- {line}' for line in lines)
 
 
-# ---------- Checks after the answer ----------
-
+# ------------------------------------------------------------------------------
 SENTENCE_END = re.compile(r'[.!?;:\n]+')
 WORD = re.compile(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+')
 DIGIT = re.compile(r'\d')
-# Common Spanish figurative expressions a literal reader (ASD) would misread
 FIGURATIVE = [
     'pan comido', 'manos a la obra', 'ponte las pilas', 'echar una mano', 'echa una mano', 'en un abrir y cerrar de ojos',
     'como pez en el agua', 'en las nubes', 'cuesta arriba', 'dar en el clavo', 'da en el clavo', 'con las manos en la masa',
@@ -185,13 +166,13 @@ FIGURATIVE = [
 ]
 
 
+# ------------------------------------------------------------------------------
 def _plain(text):
     text = unicodedata.normalize('NFKD', str(text or ''))
     return ''.join(c for c in text if not unicodedata.combining(c)).lower()
 
 
 def _student_texts(content):
-    """The texts the student reads (not the teacher's justification)."""
     texts = [content.get('intro', ''), content.get('learning_goal', ''), content.get('closing_message', '')]
     for concept in content.get('concepts', []):
         texts += [concept.get('explanation', ''), concept.get('example', '')]
@@ -210,7 +191,6 @@ def long_sentences(content, limit):
 
 
 def reveals_answer(step):
-    """A worked example that names the answer, or two or more of the step's own options, gives it away."""
     example = _plain(step.get('worked_example', ''))
     if not example:
         return False
@@ -220,9 +200,7 @@ def reveals_answer(step):
     return sum(1 for option in options if option in example) >= 2
 
 
-# Words that always carry an accent in Spanish, so a version without it is a spelling mistake: every "-ción"
-# noun, and common words with no unaccented twin (not "esta", "como", "que"...). Not "-sión": English words
-# such as "television" would be flagged in an English worksheet.
+# ------------------------------------------------------------------------------
 ALWAYS_ACCENTED = re.compile(
     r'\b(?:\w+cion|despues|tambien|ademas|aqui|alli|ultimo|ultima|numero|numeros|linea|lineas|'
     r'pais|paises|arbol|arboles|facil|dificil|rapido|rapida|musica|matematica|matematicas|geografia|energia|dia|'
@@ -233,8 +211,8 @@ ALWAYS_ACCENTED = re.compile(
     r'mamifero|mamiferos)\b')
 
 
+# ------------------------------------------------------------------------------
 def missing_accents(content):
-    """Words written without the accent they always need (the student learns to read with this text)."""
     found = []
     for text in _student_texts(content) + [q.get('question', '') for q in content.get('check_questions', [])]:
         for word in re.findall(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+', str(text)):
@@ -243,7 +221,7 @@ def missing_accents(content):
     return found
 
 
-# The four operations, as they are written in a step ("multiplica", "55 x 55", "súmalas", "reparte"...)
+# ------------------------------------------------------------------------------
 OPERATIONS = {
     'multiplicar': re.compile(r'\bmultiplic\w*|\d\s*(?:x|×|\*|por)\s*\d', re.IGNORECASE),
     'sumar': re.compile(r'\bsum(?:a|as|ar|en|amos|alas|alos|ando|e)\b|\bsúm\w*|\d\s*\+\s*\d', re.IGNORECASE),
@@ -253,23 +231,21 @@ OPERATIONS = {
 SEARCH_STEP = re.compile(r'\b(busca|encuentra|descubre|averigua|adivina|halla)\w*', re.IGNORECASE)
 GIVES_ANSWER = re.compile(r'\b(la respuesta es|el resultado es|la solución es|es igual a)\b|=\s*\d', re.IGNORECASE)
 WEAK_OPTIONS = {'si', 'no', 'tal vez', 'no se', 'ninguna', 'quizas', 'a veces', 'todas', 'ninguna de las anteriores'}
-# Consonant groups that stay in one syllable, and pairs that are never split
 SPLIT_GROUP = re.compile(r'[pbtdcgf]-[rl]|c-h|l-l|r-r', re.IGNORECASE)
 
 
-# "el resultado de 35 por 35" names an operation done in an earlier step; it is not asked again
+# ------------------------------------------------------------------------------
 EARLIER_RESULT = re.compile(r'\b(?:resultado|producto|cuadrado|total)\s+(?:anterior\s+)?(?:de|del)\s+'
                             r'(?:\d+\s*(?:x|×|\*|por|\+|[−-])\s*\d+|la\s+\w+)', re.IGNORECASE)
 
 
+# ------------------------------------------------------------------------------
 def operations_in(text):
-    """The operations a step asks for (references to an earlier result do not count)."""
     text = EARLIER_RESULT.sub('', str(text or ''))
     return [name for name, pattern in OPERATIONS.items() if pattern.search(text)]
 
 
 def weak_question(question):
-    """A yes/no question, or one with throwaway options ("Tal vez", "No sé"), checks nothing."""
     options = {_plain(option).strip(' .¿?¡!') for option in question.get('options', [])}
     return bool(options & WEAK_OPTIONS)
 
@@ -280,7 +256,6 @@ def answer_in_question(question):
 
 
 def general_problems(content):
-    """Rules for every student: hints and questions must not give the answer away."""
     found = []
     steps = content.get('steps', [])
     revealing = []
@@ -299,29 +274,28 @@ def general_problems(content):
     return found
 
 
-# "6540 bloques repartidos en 7 grupos", "cuadrícula de 34 filas": nobody counts that many objects
+# ------------------------------------------------------------------------------
 COUNTABLE = (r'bloques|objetos|tapas|tapitas|fichas|c[ií]rculos|palitos|semillas|cubos|piedras|cuadros|cuadritos|'
              r'botones|granos|fr[eé]joles|canicas|puntos|filas|columnas|vasos|cajas|caramelos')
 TOO_MANY_OBJECTS = re.compile(rf'\b(\d[\d .]*\d|\d)\s+(?:{COUNTABLE})\b', re.IGNORECASE)
 MAX_COUNTABLE = 20
 
 
+# ------------------------------------------------------------------------------
 def counts_too_many(text):
-    """A concrete support that asks to count more than 20 objects (useless for a student with dyscalculia)."""
     for match in TOO_MANY_OBJECTS.finditer(str(text or '')):
         if int(re.sub(r'\D', '', match.group(1))) > MAX_COUNTABLE:
             return True
     return False
 
 
-# "1. Decide…", "2. Resuelve…", "Practicamos. 1. Calcula…": the numbered exercises of the original
+# ------------------------------------------------------------------------------
 EXERCISE_MARK = re.compile(r'(?:^|(?<=[.:;!?]\s)|(?<=\n))(\d{1,2})\s*[.)]\s+(?=[¿¡A-Za-zÁÉÍÓÚÑáéíóúñ])')
 BIG_NUMBER = re.compile(r'\b\d{1,3}(?: \d{3})+\b|\b\d{4,}\b')
 
 
+# ------------------------------------------------------------------------------
 def exercise_count(text):
-    """How many numbered exercises the original has: a number that opens a sentence and follows on (1, 2, 3…) or
-    starts again at 1, so "divide entre 6. Haz…" or "102564 x 4. Practicamos" are not counted."""
     count, last = 0, 0
     for match in EXERCISE_MARK.finditer(str(text or '')):
         number = int(match.group(1))
@@ -331,7 +305,6 @@ def exercise_count(text):
 
 
 def exercise_problems(content, expected=0):
-    """The teacher's per-exercise corrections: one per exercise of the original, concrete, with a classroom support."""
     items = content.get('exercise_adaptations') or []
     if not items:
         return ['falta "exercise_adaptations": una corrección por cada ejercicio de la guía original, con la barrera, '
@@ -353,11 +326,9 @@ def _digits(text):
 
 
 def problems(content, conditions, subject_code=None, expected_exercises=0):
-    """What the answer misses of the student's condition modules ([] when it complies)."""
     found = []
     steps = content.get('steps', [])
     present = set(conditions)
-    # For every student: the worksheet is a reading model, and nothing gives the answer away
     if unaccented := missing_accents(content):
         found.append(f'faltan tildes en: {", ".join(unaccented[:8])}; escribe todas las palabras con sus tildes')
     found += general_problems(content)

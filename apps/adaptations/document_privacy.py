@@ -1,25 +1,3 @@
-"""
-Privacy check of a document BEFORE anything of it is sent to an external provider (Gemini). Local only: it never
-uses the AI to look at data that has not been cleared yet.
-
-Safe by default:
-- inspected and clean            -> APTO      (sent as it was read)
-- identifiers removed verifiably -> DEPURADO  (only the cleaned version is sent)
-- identifiers that cannot be removed safely, or a file that cannot be inspected, or any error -> BLOQUEADO
-  (nothing is sent; the teacher gets a message without the sensitive data)
-The original file is never sent: only the cleaned text and, for digital PDFs, page images where every inspected
-identifier is covered and every embedded image (photo, scanned stamp, signature) is blanked out.
-
-By format:
-- typed text: identifiers replaced;
-- Word: text of body, tables, headers and footers, replaced; its embedded images and metadata are not sent;
-- digital PDF: text replaced, and the page images redacted with the exact position of that text;
-- photos and scanned PDF pages: checked locally (photo_check, with the local Tesseract reader). A page is sent as
-  it is unless the full name of one of the teacher's registered students appears in it; then it is blocked and
-  the teacher is asked to cover the name or take another photo. Nothing in an image is covered or edited;
-- anything not inspectable: blocked.
-The identifiers looked for are a minimum, not every possible personal datum: the teacher still reviews.
-"""
 import io
 import re
 import zipfile
@@ -36,8 +14,8 @@ APTO, DEPURADO, BLOQUEADO = 'APTO', 'DEPURADO', 'BLOQUEADO'
 MAX_PAGES = 10
 RENDER_SCALE = 2
 MAX_SIDE = 1600
-MIN_PAGE_TEXT = 25         # characters: a page with less text and with images is a scan
-MAX_UNREADABLE_SHARE = 0.1  # share of characters without a readable code: the text cannot be trusted
+MIN_PAGE_TEXT = 25
+MAX_UNREADABLE_SHARE = 0.1
 
 PLACEHOLDERS = {'nombre': '[nombre]', 'correo': '[correo]', 'telefono': '[teléfono]', 'identificacion': '[identificación]',
                 'direccion': '[dirección]', 'nacimiento': '[fecha]', 'fecha': '[fecha]', 'firma': '[firma]',
@@ -51,8 +29,8 @@ KIND_NAME = {'nombre': 'nombre', 'correo': 'correo electrónico', 'telefono': 't
              'fecha': 'fecha completa', 'firma': 'firma', 'codigo': 'código de estudiante',
              'metadatos': 'metadato con datos personales', 'imagenes': 'imagen incrustada'}
 
-# A labelled value ("Nombre: Ana Ruiz", "Cédula: 0912…"): only the group "v" is replaced, the label stays.
-# A name is up to five capitalized words on the same line, and stops before the next label ("Cédula:")
+
+# ------------------------------------------------------------------------------
 NAME_WORDS = r"(?:[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ'-]+(?![A-Za-zÁÉÍÓÚÑáéíóúñ'-]*\s*:)\.?[ \t]*){1,5}"
 TITLED_NAME = re.compile(
     r'\b(?i:lcd[oa]s?|lic|licenciad[oa]|ing|msc|mgs|mg|mgtr|dr|dra|phd|prof|profa|psic|ps|abg|tlgo|tnlgo|econ)\b'
@@ -68,7 +46,6 @@ PATTERNS = [
     ('nombre', re.compile(r'(?i:\b(?:nombres? y apellidos|nombre del estudiante|nombre|estudiante|alumn[oa]|'
                           r'representante|tutora?|docente|profesora?))[ \t]*:[ \t]*(?P<v>' + NAME_WORDS + ')')),
     ('nombre', TITLED_NAME),
-    # Ecuadorian cédula (10 digits), RUC (13), "123456789-0", and labelled document numbers
     ('identificacion', re.compile(r'(?i:c[eé]dula|c\.i\.|pasaporte|identificaci[oó]n)[ \t]*:?[ \t]*(?P<v>[\dA-Z-]{6,})'
                                   r'|\b\d{9}-\d\b|\b\d{10}(?:001)?\b')),
     ('telefono', re.compile(r'(?:\+593[\s-]?|\b0)9\d(?:[\s-]?\d){7}\b|\b0[2-7][\s-]?\d{3}[\s-]?\d{4}\b')),
@@ -76,6 +53,7 @@ PATTERNS = [
 ]
 
 
+# ------------------------------------------------------------------------------
 @dataclass
 class Inspection:
     status: str
@@ -83,7 +61,7 @@ class Inspection:
     images: list = field(default_factory=list)
     findings: Counter = field(default_factory=Counter)
     reasons: list = field(default_factory=list)
-    preview: str = ''  # a refused photo with what was detected framed in red, for the teacher (never stored or sent)
+    preview: str = ''
 
     @property
     def allowed(self):
@@ -91,7 +69,6 @@ class Inspection:
 
     @property
     def message(self):
-        """For the teacher: what was done or why it was blocked, never the data itself."""
         if self.status == BLOQUEADO:
             return ' '.join(self.reasons)
         if self.status == DEPURADO:
@@ -101,14 +78,13 @@ class Inspection:
         return ''
 
 
+# ------------------------------------------------------------------------------
 def blocked(*reasons):
     return Inspection(status=BLOQUEADO, reasons=list(reasons))
 
 
-# ---------- Text ----------
-
+# ------------------------------------------------------------------------------
 def _spans(text, names=()):
-    """(start, end, kind) of every identifier in the text, without overlaps."""
     spans = []
     for kind, pattern in PATTERNS:
         for m in pattern.finditer(text):
@@ -126,7 +102,6 @@ def _spans(text, names=()):
     clean, last_end = [], -1
     for start, end, kind in spans:
         if start >= last_end:
-            # Keep a leading space or colon out of the replaced part
             while start < end and text[start] in ' :#\t':
                 start += 1
             if start < end:
@@ -136,7 +111,6 @@ def _spans(text, names=()):
 
 
 def sanitize_text(text, names=()):
-    """(clean text, Counter of what was replaced). Never logs or returns the replaced values."""
     text = str(text or '')
     found = Counter()
     pieces, cursor = [], 0
@@ -155,10 +129,8 @@ def inspect_text(text, names=()):
     return Inspection(status=DEPURADO if found else APTO, text=clean, findings=found)
 
 
-# ---------- Files ----------
-
+# ------------------------------------------------------------------------------
 def file_kind(raw):
-    """The real type from the first bytes (the extension or the browser's word is not trusted)."""
     if raw[:5] == b'%PDF-':
         return 'pdf'
     if raw[:8] == b'\x89PNG\r\n\x1a\n' or raw[:3] == b'\xff\xd8\xff' or (raw[:4] == b'RIFF' and raw[8:12] == b'WEBP'):
@@ -174,7 +146,6 @@ def file_kind(raw):
 
 
 def inspect_file(raw, names=()):
-    """Inspection of an uploaded file. Any unexpected error blocks it: the original is never sent by mistake."""
     try:
         if not raw:
             return blocked('El archivo está vacío.')
@@ -188,13 +159,12 @@ def inspect_file(raw, names=()):
         if kind == 'pdf':
             return _inspect_pdf(raw, names)
         return blocked('El tipo de archivo no se reconoce: sube un PDF digital, un Word (.docx) o escribe el texto.')
-    except Exception:  # noqa: BLE001 - safe by default: an error never lets the original through
+    except Exception:  # noqa: BLE001
         return blocked('No se pudo revisar el archivo, así que no se envió a la IA. Sube otra versión del archivo.')
 
 
 def _inspect_photo(image, names):
-    """A photo of a page: sent as it is unless a registered student's full name is in it (see photo_check)."""
-    from . import photo_check  # imported here: it is only needed for photos and scanned pages
+    from . import photo_check
     check = photo_check.check_image(image, names)
     if not check.allowed:
         refused = blocked(check.message)
@@ -226,22 +196,20 @@ def _inspect_docx(raw, names):
                        'o súbelo como PDF digital.')
     props = document.core_properties
     if _person_metadata([props.author, props.last_modified_by, props.comments]):
-        found['metadatos'] += 1  # only the text is sent: the metadata never leaves
+        found['metadatos'] += 1
     images = sum(1 for part in document.part.related_parts.values() if part.content_type.startswith('image/'))
     if images:
-        found['imagenes'] += images  # not sent: their content cannot be inspected
+        found['imagenes'] += images
     return Inspection(status=DEPURADO if found else APTO, text=clean, findings=found)
 
 
 def _page_findings(textpage, names):
-    """(page text, spans of identifiers) using the PDF's own characters, so their position is exact."""
     count = textpage.count_chars()
     text = textpage.get_text_range(0, count) if count else ''
     return text, _spans(text, names)
 
 
 def _redacted_page(page, textpage, spans):
-    """The page rendered with every identifier covered and every embedded image blanked out."""
     width, height = page.get_size()
     image = page.render(scale=RENDER_SCALE).to_pil().convert('RGB')
     draw = ImageDraw.Draw(image)
@@ -266,7 +234,6 @@ def _redacted_page(page, textpage, spans):
 
 
 def _unreadable(text):
-    """Text that PDFium cannot decode (fonts without a character map): what it shows cannot be inspected."""
     visible = [c for c in text if not c.isspace()]
     bad = sum(1 for c in visible if c == '�' or (ord(c) < 32) or 0xE000 <= ord(c) <= 0xF8FF)
     return bool(visible) and bad / len(visible) > MAX_UNREADABLE_SHARE
@@ -284,7 +251,6 @@ def _inspect_pdf(raw, names):
             has_images = any(True for _ in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,)))
             if len(text.strip()) < MIN_PAGE_TEXT:
                 if has_images:
-                    # A scanned page: checked like a photo (refused only for a registered student's full name)
                     from . import photo_check
                     check = photo_check.check_image(page.render(scale=RENDER_SCALE).to_pil(), names)
                     if not check.allowed:
@@ -292,7 +258,7 @@ def _inspect_pdf(raw, names):
                         refused.preview = check.preview()
                         return refused
                     images.append(check.image)
-                continue  # a blank or drawing-only page: nothing personal can be read in it
+                continue
             if _unreadable(text):
                 return blocked('El texto del PDF no se puede leer con seguridad (fuentes sin codificación). Sube '
                                'otra versión del PDF o fotos de las páginas.')
@@ -308,14 +274,13 @@ def _inspect_pdf(raw, names):
                            'páginas.')
         metadata = pdf.get_metadata_dict()
         if _person_metadata([metadata.get('Author'), metadata.get('Creator') if '@' in str(metadata.get('Creator')) else '']):
-            found['metadatos'] += 1  # never sent: only the rendered, redacted pages and the cleaned text leave
+            found['metadatos'] += 1
         return Inspection(status=DEPURADO if found else APTO, text='\n'.join(texts), images=images, findings=found)
     finally:
         pdf.close()
 
 
 def inspect_material(material, names=()):
-    """The inspection of an uploaded material (Adaptar material or the book pages of Adaptar clase)."""
     if material.input_type == 'TEXT':
         return inspect_text(material.input_text, names)
     try:

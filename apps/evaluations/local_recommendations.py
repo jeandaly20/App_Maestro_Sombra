@@ -1,10 +1,3 @@
-"""
-Task 4.1: recommendations after a classroom evaluation built by fixed rules, in this server, without calling the
-AI. They are used whenever the evaluation data may not be sent to an external provider (and next to the AI's
-advice when it may). Each one names the indicators it is based on; an indicator that was not registered is
-never assumed. They are orientations for the teacher to review: not clinical conclusions, not demonstrated
-results, and they never credit a support with a result.
-"""
 from .models import (
     SUPPORT_CHOICES, AchievementLevel, AutonomyLevel, Comprehension, GoalAttainment, Overload,
 )
@@ -21,8 +14,8 @@ OVERLOAD_SIGNS = {Overload.MILD, Overload.EVIDENT}
 SUPPORT_LABELS = dict(SUPPORT_CHOICES)
 
 
+# ------------------------------------------------------------------------------
 def _basis(evaluation, *names):
-    """The registered answers a recommendation rests on, as the teacher saw them."""
     labels = {'goal_attainment': 'Logro', 'comprehension': 'Comprensión', 'autonomy_level': 'Nivel de apoyo',
               'overload': 'Sobrecarga', 'achievement_level': 'Escala del Ministerio'}
     return '; '.join(f'{labels[name]}: {getattr(evaluation, f"get_{name}_display")()}'
@@ -30,7 +23,6 @@ def _basis(evaluation, *names):
 
 
 def recommend(evaluation, objective=''):
-    """[{'text', 'basis'}] for this evaluation. With nothing specific to say, a single 'insufficient' item."""
     items = []
     goal, comprehension = evaluation.goal_attainment, evaluation.comprehension
     if goal in LOW_GOAL or comprehension in HARD_COMPREHENSION or evaluation.achievement_level == AchievementLevel.NOT_YET:

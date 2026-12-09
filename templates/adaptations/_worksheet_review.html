@@ -1,5 +1,3 @@
-{% comment %}The adapted worksheet with its review actions. "worksheet" is a CurricularAdaptation; with next_url the
-actions return to that page (the class in "Adaptar clase") instead of the material page.{% endcomment %}
     {% with content=worksheet.content %}
     <section class="card adapted adapted--{{ worksheet.color_filter|lower }}" aria-labelledby="adapted-title" data-adapted>
         <header class="adapted__header">
@@ -118,7 +116,6 @@ actions return to that page (the class in "Adaptar clase") instead of the materi
         {% include "adaptations/_relevance_review.html" with data=content %}
         <p class="adapted__meta">Ajustes DUA: {{ worksheet.adjustment_labels|join:", "|default:"ninguno" }} · Modelo: {{ worksheet.ai_model }} · Generada en {{ worksheet.generation_time_sec }} s</p>
 
-        {# ---------- Actions ---------- #}
         <div class="adapted__actions">
             {% if worksheet.status == 'IN_REVIEW' %}
                 <form method="post" action="{% url 'adaptation_action' worksheet.pk %}">{% csrf_token %}{% if next_url %}<input type="hidden" name="next" value="{{ approve_next_url|default:next_url }}">{% endif %}

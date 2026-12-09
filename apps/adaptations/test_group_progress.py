@@ -1,7 +1,3 @@
-"""
-The history of the whole group: a line per student, class by class, on Inicio and on its own page. Made-up
-students and classes only.
-"""
 from datetime import date, datetime
 
 from django.test import TestCase, override_settings
@@ -17,6 +13,7 @@ from . import group_progress
 from .models import AdaptationStatus, CurricularAdaptation
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class GroupProgressTests(TestCase):
     @classmethod
@@ -26,7 +23,6 @@ class GroupProgressTests(TestCase):
         cls.math = Subject.objects.get(code='MAT')
         cls.first = cls.student('Primer Estudiante Ficticio')
         cls.second = cls.student('Segundo Estudiante Ficticio')
-        # Registered in reverse order (week 24 first): the lines and trends follow the weeks
         for day, (week, goal) in enumerate(((24, 'MORE'), (23, 'EXPECTED'), (21, 'LESS')), 1):
             cls.evaluate(cls.first, week, goal, day)
         cls.evaluate(cls.second, 21, 'EXPECTED', 4)
@@ -60,10 +56,9 @@ class GroupProgressTests(TestCase):
         goal = data['charts'][0]
         self.assertEqual([c['label'] for c in goal['columns']], ['Sem. 21', 'Sem. 23', 'Sem. 24'])
         self.assertEqual([len(line['points']) for line in goal['lines']], [3, 1])
-        self.assertEqual(data['students'][0]['goal']['trend'], 'up')  # −1, 0, +1 by week
+        self.assertEqual(data['students'][0]['goal']['trend'], 'up')
         self.assertEqual(data['students'][0]['last_goal'], 'Más de lo esperado (+1)')
-        self.assertIsNone(data['students'][1]['goal']['trend'])  # one class: no trend
-        # Valid SVG in the Spanish locale: one comma per point, between x and y, never as a decimal mark
+        self.assertIsNone(data['students'][1]['goal']['trend'])
         self.assertTrue(all(pair.count(',') == 1 for pair in goal['lines'][0]['polyline'].split()))
 
     def test_the_general_view_puts_every_subject_together_and_one_subject_can_be_chosen(self):

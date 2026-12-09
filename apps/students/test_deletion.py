@@ -1,7 +1,3 @@
-"""
-Permanent deletion of a student (LOPDP, art. 15; HU-28): everything about them goes, files included, and only
-their own teacher can do it, after confirming. Made-up data only.
-"""
 from datetime import date
 from unittest import mock
 
@@ -22,6 +18,7 @@ from apps.materials.models import OriginalMaterial, Subject
 from .models import Student, StudentConsent
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class PermanentDeletionTests(TestCase):
     @classmethod
@@ -67,7 +64,7 @@ class PermanentDeletionTests(TestCase):
         self.assertIn('1 ficha adaptada', page)
         self.assertIn('1 evaluación', page)
         self.assertIn('1 autorización', page)
-        self.assertIn(reverse('student_file', args=[self.student.pk]), page)  # download it first, if needed
+        self.assertIn(reverse('student_file', args=[self.student.pk]), page)
 
     def test_deleting_removes_the_student_their_history_and_their_files(self):
         response = self.delete()
@@ -78,7 +75,6 @@ class PermanentDeletionTests(TestCase):
         self.assertFalse(StudentConsent.objects.filter(student_id=self.student.pk).exists())
         for path in self.files:
             self.assertFalse(default_storage.exists(path), path)
-        # The teacher's own material stays: it holds no data of the student
         self.assertTrue(OriginalMaterial.objects.filter(pk=self.material.pk).exists())
 
     def test_nothing_is_deleted_without_confirming(self):

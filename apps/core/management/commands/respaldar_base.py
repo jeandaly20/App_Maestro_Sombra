@@ -1,9 +1,3 @@
-"""
-python manage.py respaldar_base
-
-Backs up the database and the uploaded files into BACKUP_DIR and keeps the newest BACKUP_KEEP backups. Meant to
-run every day from the Windows Task Scheduler (or cron on a server).
-"""
 import logging
 
 from django.conf import settings
@@ -14,6 +8,7 @@ from apps.core import backup
 logger = logging.getLogger('maestro_sombra')
 
 
+# ------------------------------------------------------------------------------
 class Command(BaseCommand):
     help = 'Respalda la base de datos y los archivos subidos (conserva los últimos BACKUP_KEEP respaldos).'
 

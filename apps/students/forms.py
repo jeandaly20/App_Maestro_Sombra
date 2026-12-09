@@ -13,25 +13,27 @@ from .documents import ACCEPT, MAX_DOCUMENT_MB, detect_type
 from .models import MAX_AGE, MIN_AGE, Student, StudentConsent, Treatment
 
 
-PROFILE_MAX_LENGTH = 1500  # characters per profile field: a few clear sentences, not a whole report
+PROFILE_MAX_LENGTH = 1500
 PROFILE_FIELDS = ['learning_strengths', 'learning_barriers', 'pedagogical_supports']
 
 
+# ------------------------------------------------------------------------------
 def years_ago(years, today=None):
     today = today or date.today()
     try:
         return today.replace(year=today.year - years)
-    except ValueError:  # 29 February in a non-leap year
+    except ValueError:
         return today.replace(year=today.year - years, day=28)
 
 
+# ------------------------------------------------------------------------------
 class StudentForm(AccessibleFormMixin, forms.ModelForm):
     diagnosis_document = forms.FileField(
-        label='Documento de respaldo', required=False,  # required in clean(): an edit may keep the stored one
+        label='Documento de respaldo', required=False,
         widget=forms.ClearableFileInput(attrs={'accept': ACCEPT}),
     )
     consent_document = forms.FileField(
-        label='Autorización firmada por el representante', required=False,  # required in clean() with a document
+        label='Autorización firmada por el representante', required=False,
         widget=forms.ClearableFileInput(attrs={'accept': ACCEPT}),
     )
     conditions = forms.MultipleChoiceField(
@@ -92,15 +94,12 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Oldest allowed: turns MAX_AGE + 1 tomorrow; youngest: turned MIN_AGE today
         oldest = years_ago(MAX_AGE + 1) + timedelta(days=1)
         self.fields['birth_date'].widget.attrs.update({
             'min': oldest.isoformat(), 'max': years_ago(MIN_AGE).isoformat(),
             'data-min-age': MIN_AGE, 'data-max-age': MAX_AGE,
         })
         self.fields['diagnosis_date'].widget.attrs['max'] = date.today().isoformat()
-        # The teacher picks the document consciously: no option is preselected for a new student.
-        # When the document is required, "in evaluation" is not offered (an enrolled student has the report).
         self.document_required = settings.DIAGNOSIS_DOCUMENT_REQUIRED
         self.fields['diagnosis_source'].choices = [('', 'Selecciona el documento')] + [
             choice for choice in DiagnosisSource.choices
@@ -109,11 +108,10 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
         if self.instance._state.adding:
             self.initial['diagnosis_source'] = ''
         self.fields['grade'].choices = [('', 'Selecciona el grado')] + Grade.choices
-        self.document_check = None  # the reading of the document, done once here and stored by the view
+        self.document_check = None
 
     @staticmethod
     def _checked_file(uploaded, what):
-        """(file, real type) of an uploaded PDF, JPG or PNG; the type comes from its first bytes."""
         if not uploaded:
             return None, None
         if uploaded.size > MAX_DOCUMENT_MB * 1024 * 1024:
@@ -136,7 +134,6 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
         data = super().clean()
         uploaded = data.get('diagnosis_document')
         consent = data.get('consent_document')
-        # The document is stored only with the representative's signed authorization (LOPDP)
         if uploaded and not consent and not self.instance.has_signed_consent and 'consent_document' not in self.errors:
             self.add_error('consent_document', 'Sube la autorización firmada por el representante para guardar el '
                                                'documento. Descarga el formato, que lo firme y sube una foto o un escaneo.')
@@ -151,7 +148,6 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
             self.add_error('diagnosis_document', (
                 'Adjunta el informe o certificado que respalda el diagnóstico (UDAI, MSP, DECE o profesional clínico).'
             ))
-        # Tells the model whether a document backs the diagnosis after saving (then the date is optional)
         self.instance.document_attached = bool(uploaded) or (self.instance.has_document and not in_evaluation)
         self.remove_document = in_evaluation and self.instance.has_document
         if not in_evaluation:
@@ -159,13 +155,8 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
         return data
 
     def check_backing(self, data, uploaded, consent):
-        """
-        The registration is not saved unless the document is this student's (name, chosen institution and one of
-        the NEE) and the authorization is the app's form for this student, signed and with the representative's
-        name. Both are read here, on the server, and never sent to the AI.
-        """
         if not (data.get('name') and data.get('conditions') and data.get('diagnosis_source') and data.get('grade')):
-            return  # their own errors are shown first
+            return
         student = SimpleNamespace(name=data['name'], diagnosis_source=data['diagnosis_source'],
                                   conditions=data['conditions'])
         if uploaded and 'diagnosis_document' not in self.errors:
@@ -194,7 +185,6 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
                 self.add_error('consent_document', error)
 
     def clean_conditions(self):
-        # Always stored in catalog order, whatever order the boxes were ticked
         chosen = set(self.cleaned_data['conditions'])
         return [value for value in Condition.values if value in chosen]
 
@@ -205,7 +195,6 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
         return name
 
     def _clean_profile(self, field):
-        """Optional text of the pedagogical profile: trimmed, and short enough to stay a usable summary."""
         text = (self.cleaned_data.get(field) or '').strip()
         if len(text) > PROFILE_MAX_LENGTH:
             raise forms.ValidationError(f'Escribe como máximo {PROFILE_MAX_LENGTH} caracteres (tienes {len(text)}).')
@@ -221,8 +210,8 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
         return self._clean_profile('pedagogical_supports')
 
 
+# ------------------------------------------------------------------------------
 class StudentConsentForm(forms.ModelForm):
-    """A new signed authorization: the version of its document, its date, what it covers and the signed copy."""
     treatments = forms.MultipleChoiceField(label='Tratamientos que autoriza', choices=Treatment.choices,
                                            widget=forms.CheckboxSelectMultiple,
                                            error_messages={'required': 'Marca al menos un tratamiento autorizado.'})

@@ -1,5 +1,3 @@
-/* Adapt material: upload form, processing status and original vs. adapted comparison */
-
 .empty-state {
     display: flex;
     gap: var(--space-lg);
@@ -11,8 +9,7 @@
     color: var(--color-primary);
 }
 
-/* ---------- Upload form ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .adapt-form {
     display: grid;
     gap: var(--space-lg);
@@ -107,7 +104,7 @@
     position: relative;
 }
 
-/* The radio stays reachable by keyboard but only the label receives the clicks */
+/* ------------------------------------------------------------------------------ */
 .input-tab input {
     position: absolute;
     width: 1px;
@@ -182,8 +179,7 @@
     font-size: 0.875rem;
 }
 
-/* ---------- Processing status ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .material-status {
     display: flex;
     gap: var(--space-md);
@@ -251,8 +247,7 @@
     color: var(--color-primary-hover);
 }
 
-/* ---------- Comparison ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .adaptation-tabs {
     display: flex;
     flex-wrap: wrap;
@@ -690,7 +685,7 @@
     font-size: 0.8em;
 }
 
-/* Guided reading: one line at a time */
+/* ------------------------------------------------------------------------------ */
 .worksheet--guided [data-reading-line] {
     opacity: 0.25;
     transition: opacity 0.2s;
@@ -703,8 +698,7 @@
     border-radius: var(--radius-sm);
 }
 
-/* ---------- Classroom tools ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .classroom-tools {
     display: flex;
     flex-wrap: wrap;
@@ -738,8 +732,7 @@
 .swatch--blue { background: #e3eefb; }
 .swatch--green { background: #e6f4e8; }
 
-/* ---------- Manual edit ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .edit-form {
     display: grid;
     gap: var(--space-sm);
@@ -768,8 +761,7 @@
     }
 }
 
-/* ---------- Adaptar clase ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .lesson-guide {
     margin-top: var(--space-md);
 }
@@ -881,8 +873,7 @@
     font-size: 0.875rem;
 }
 
-/* ---------- Class review wizard: students and steps ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .wizard {
     margin-bottom: var(--space-lg);
 }
@@ -972,8 +963,7 @@
     font-size: 1rem;
 }
 
-/* ---------- Step 1: the adapted class laid out as its Excel ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .class-sheet__header h2,
 .wizard-step-header h2 {
     display: flex;
@@ -1043,7 +1033,7 @@
     font-weight: 600;
 }
 
-/* "Lo que hace la clase" carries the longest text: it gets the widest column so rows stay short */
+/* ------------------------------------------------------------------------------ */
 .class-sheet__moments thead th:nth-child(1) { width: 8%; }
 .class-sheet__moments thead th:nth-child(2) { width: 6%; }
 .class-sheet__moments thead th:nth-child(3) { width: 27%; }
@@ -1068,7 +1058,7 @@
     line-height: 1.5;
 }
 
-/* Editable cells look like the spreadsheet until they are focused */
+/* ------------------------------------------------------------------------------ */
 .class-sheet textarea {
     width: 100%;
     min-height: 2.25rem;
@@ -1112,8 +1102,7 @@
     margin-top: var(--space-xl);
 }
 
-/* ---------- Step 2 and the final screen ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .wizard-step-header {
     display: flex;
     flex-direction: column;
@@ -1199,7 +1188,7 @@
     font-size: 0.8125rem;
 }
 
-/* Shortcut from "Adaptar material" (one worksheet) to "Adaptar clase" (the Excel class plan) */
+/* ------------------------------------------------------------------------------ */
 .lesson-shortcut {
     display: flex;
     flex-wrap: wrap;
@@ -1240,8 +1229,7 @@
     font-size: 0.9375rem;
 }
 
-/* ---------- "Adaptar clase": the pages were of another topic in the previous attempt ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .topic-mismatch p {
     margin: 0 0 var(--space-xs);
 }
@@ -1255,8 +1243,7 @@
     cursor: pointer;
 }
 
-/* ---------- "Adaptar clase": classes started and not finished ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .open-lessons {
     margin-bottom: var(--space-lg);
 }
@@ -1320,8 +1307,8 @@
 .open-lesson form {
     display: contents;
 }
-/* ---------- UDL rules per student ---------- */
 
+/* ------------------------------------------------------------------------------ */
 .student-rules {
     margin: 0 0 var(--space-md);
     padding: var(--space-md);
@@ -1366,8 +1353,7 @@
     margin-top: var(--space-sm);
 }
 
-/* ---------- Parts that come from the student's conditions (nee_modules) ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .routine,
 .reading-words {
     margin: var(--space-sm) 0;
@@ -1437,8 +1423,7 @@
 
 .nee-check--warn { color: var(--color-tertiary); }
 
-/* ---------- Pedagogical relevance and automatic checks (teacher's review) ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .relevance-review {
     margin: var(--space-md) 0;
     padding: var(--space-sm) var(--space-md);
@@ -1507,7 +1492,7 @@
     gap: var(--space-xs);
 }
 
-/* A refused photo with what the privacy check detected (framed in red) */
+/* ------------------------------------------------------------------------------ */
 .privacy-preview { margin: var(--space-sm) 0 0; max-width: 420px; }
 .privacy-preview img { width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
 .privacy-preview figcaption { font-size: 0.85rem; color: var(--color-text-soft); margin-top: var(--space-xs); }

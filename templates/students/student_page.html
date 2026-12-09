@@ -16,7 +16,6 @@
 </div>
 
 <div class="students-layout">
-    {# ---------- Form ---------- #}
     <section class="card student-form" aria-labelledby="form-title">
         <header class="student-form__header">
             <span class="student-form__icon"><span class="icon" aria-hidden="true">badge</span></span>
@@ -130,14 +129,12 @@
                 </div>
             </div>
         </form>
-        {# The authorization is downloaded with the name and grade typed above (POST: they never go in a URL) #}
         <form method="post" action="{% url 'consent_form' %}" id="consent-download" data-consent-form hidden>
             {% csrf_token %}
             <input type="hidden" name="name"><input type="hidden" name="grade">
             <input type="hidden" name="back" value="{{ request.path }}">
         </form>
         {% if object %}
-        {# ---------- Authorizations of the legal representative, one per document, with what each covers ---------- #}
         <section class="consents" aria-labelledby="consents-title">
             <h3 class="form-section" id="consents-title"><span class="icon" aria-hidden="true">verified_user</span>Autorizaciones del representante</h3>
             <p class="field__help">Cada autorización cubre solo los tratamientos que dice su documento. La del formulario de registro permite guardar los datos y enviar a la IA el grado y la NEE con seudónimo; <strong>no</strong> cubre el perfil pedagógico.</p>

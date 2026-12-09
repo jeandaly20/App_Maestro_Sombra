@@ -1,7 +1,3 @@
-"""
-Speed of the AI without losing safety: the students of one material or class are adapted at the same time, and
-each call to Gemini has a time limit sized to its work. Gemini is simulated; made-up data only.
-"""
 import threading
 import time
 from datetime import date
@@ -22,6 +18,7 @@ from apps.students.models import Student
 IMAGE = {'inlineData': {'mimeType': 'image/jpeg', 'data': ''}}
 
 
+# ------------------------------------------------------------------------------
 @override_settings(GEMINI_TIMEOUT_SECONDS=30, GEMINI_TIMEOUT_PER_IMAGE_SECONDS=5, GEMINI_MAX_TIMEOUT_SECONDS=60,
                    GEMINI_API_KEY='clave-de-prueba', GEMINI_MODEL='modelo-a',
                    GEMINI_FALLBACK_MODELS=['modelo-b', 'modelo-c'])
@@ -50,16 +47,14 @@ class TimeLimitTests(SimpleTestCase):
         with mock.patch.object(ai, '_call', call):
             data, model = ai.generate_json('sistema', [{'text': 'una ficha'}], {'type': 'object'})
         self.assertEqual((data, model), ({'ok': True}, 'modelo-c'))
-        # One try each on a timeout (retrying would only add waiting): 30 s, 30 s and the maximum for the last
         self.assertEqual(limits, [('modelo-a', 30), ('modelo-b', 30), ('modelo-c', 60)])
 
 
+# ------------------------------------------------------------------------------
 class ForEachStudentTests(SimpleTestCase):
-    """The helper alone, without the database."""
-
     @override_settings(AI_PARALLEL_STUDENTS=3)
     def test_three_students_run_at_the_same_time(self):
-        barrier = threading.Barrier(3, timeout=5)  # only passes if the three are running together
+        barrier = threading.Barrier(3, timeout=5)
         messages, seen = [], []
         services.for_each_student([1, 2, 3], lambda item: (barrier.wait(), seen.append(item)), messages.append, 'ficha')
         self.assertEqual(sorted(seen), [1, 2, 3])
@@ -78,7 +73,7 @@ class ForEachStudentTests(SimpleTestCase):
 
         with self.assertRaisesMessage(ai.AIError, ai.OVERLOADED):
             services.for_each_student([1, 2, 3], work, lambda text: None, 'ficha')
-        self.assertEqual(sorted(seen), [1, 3])  # saved, so "Reintentar" only asks for the second student
+        self.assertEqual(sorted(seen), [1, 3])
 
     @override_settings(AI_PARALLEL_STUDENTS=1)
     def test_with_one_worker_it_goes_one_after_another_and_stops_at_the_first_error(self):
@@ -95,9 +90,8 @@ class ForEachStudentTests(SimpleTestCase):
         self.assertEqual(messages, ['Adaptando la clase 1 de 3…', 'Adaptando la clase 2 de 3…'])
 
 
+# ------------------------------------------------------------------------------
 class CountingGemini(FakeGemini):
-    """The simulated AI; each adaptation call lasts a moment and records how many were running together."""
-
     def __init__(self):
         super().__init__()
         self.lock = threading.Lock()
@@ -105,7 +99,7 @@ class CountingGemini(FakeGemini):
 
     def __call__(self, system, parts, schema):
         props = schema['properties']
-        if 'concepts' not in props and 'plan_row' not in props:  # reading the material or the plan
+        if 'concepts' not in props and 'plan_row' not in props:
             return super().__call__(system, parts, schema)
         with self.lock:
             self.running += 1
@@ -118,12 +112,9 @@ class CountingGemini(FakeGemini):
                 self.running -= 1
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False, AI_PARALLEL_STUDENTS=3)
 class ParallelAdaptationTests(SimpleTestCase):
-    """
-    The real flow with real threads, each with its own PostgreSQL connection. The threads only see committed
-    data, so this test commits its own rows and deletes exactly those at the end (as test_resume does).
-    """
     databases = {'default'}
 
     def setUp(self):
@@ -144,7 +135,7 @@ class ParallelAdaptationTests(SimpleTestCase):
         for lesson in LessonPlan.objects.filter(teacher=self.teacher):
             if lesson.plan_file:
                 default_storage.delete(lesson.plan_file.name)
-        self.teacher.delete()  # its students, materials, classes and adaptations go with it (cascade)
+        self.teacher.delete()
 
     def book(self):
         return OriginalMaterial.objects.create(

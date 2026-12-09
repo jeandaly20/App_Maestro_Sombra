@@ -7,6 +7,7 @@ from django.db.models.functions import Lower
 from apps.core.choices import RecordStatus
 
 
+# ------------------------------------------------------------------------------
 class Specialty(models.TextChoices):
     SPECIAL_EDUCATION = 'SPECIAL_EDUCATION', 'Educación especial / inclusiva'
     SHADOW_TEACHER = 'SHADOW_TEACHER', 'Acompañamiento pedagógico / maestro sombra'
@@ -16,12 +17,12 @@ class Specialty(models.TextChoices):
     HIGH_SCHOOL = 'HIGH_SCHOOL', 'Bachillerato'
 
 
+# ------------------------------------------------------------------------------
 class TeacherManager(BaseUserManager):
     use_in_migrations = True
 
     @classmethod
     def normalize_email(cls, email):
-        # Whole address in lowercase: Ana@Mail.com and ana@mail.com are the same account
         return (email or '').strip().lower()
 
     def get_by_natural_key(self, email):
@@ -31,7 +32,7 @@ class TeacherManager(BaseUserManager):
         if not email:
             raise ValueError('El correo es obligatorio.')
         teacher = self.model(email=self.normalize_email(email), **extra)
-        teacher.set_password(password)  # stores the PBKDF2 hash, never the plain text
+        teacher.set_password(password)
         teacher.save(using=self._db)
         return teacher
 
@@ -46,11 +47,8 @@ class TeacherManager(BaseUserManager):
         return self._create(email, password, **extra)
 
 
+# ------------------------------------------------------------------------------
 class Teacher(AbstractUser):
-    """
-    System user. Signs in with an email address.
-    Teacher: regular user. Administrator: is_staff (can open /admin/).
-    """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     username = None
     first_name = None
@@ -74,13 +72,11 @@ class Teacher(AbstractUser):
         verbose_name = 'docente'
         verbose_name_plural = 'docentes'
         constraints = [
-            # Together with unique, blocks duplicates that only differ in case
             models.CheckConstraint(condition=models.Q(email=Lower('email')), name='teacher_email_lowercase'),
             models.CheckConstraint(
                 condition=models.Q(specialty='') | models.Q(specialty__in=Specialty.values),
                 name='teacher_specialty_valid',
             ),
-            # Consent must record when it was given (LOPDP)
             models.CheckConstraint(
                 condition=models.Q(accepted_terms=False) | models.Q(terms_accepted_at__isnull=False),
                 name='teacher_terms_have_date',
@@ -91,7 +87,6 @@ class Teacher(AbstractUser):
         ]
 
     def save(self, *args, **kwargs):
-        # Django blocks the sign-in of inactive users through is_active, so both stay in step
         self.is_active = self.record_status == RecordStatus.ACTIVE
         super().save(*args, **kwargs)
 

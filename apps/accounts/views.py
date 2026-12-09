@@ -15,8 +15,6 @@ from .signals import masked_email
 logger = logging.getLogger('maestro_sombra')
 
 REMEMBER_ME_DAYS = 14
-# Request limits per hour (apps.core.throttle): enough for a school sharing one connection, too few to create
-# accounts in bulk or to fill a teacher's mailbox with reset e-mails
 ACCOUNTS_PER_IP = 5
 RESETS_PER_IP = 10
 RESETS_PER_EMAIL = 3
@@ -24,15 +22,15 @@ LIMIT_MINUTES = 60
 TOO_MANY = 'Se hicieron demasiadas solicitudes desde esta conexión. Espera una hora e inténtalo de nuevo.'
 
 
+# ------------------------------------------------------------------------------
 class GuestOnlyMixin:
-    """Signed-in users don't need the login or register pages."""
-
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
             return redirect('home')
         return super().dispatch(request, *args, **kwargs)
 
 
+# ------------------------------------------------------------------------------
 class LoginView(GuestOnlyMixin, auth_views.LoginView):
     template_name = 'accounts/login.html'
     authentication_form = LoginForm
@@ -42,11 +40,11 @@ class LoginView(GuestOnlyMixin, auth_views.LoginView):
         if form.cleaned_data.get('remember_me'):
             self.request.session.set_expiry(60 * 60 * 24 * REMEMBER_ME_DAYS)
         else:
-            # Shared computer: the session ends when the browser closes
             self.request.session.set_expiry(0)
         return response
 
 
+# ------------------------------------------------------------------------------
 class LogoutView(auth_views.LogoutView):
     def post(self, request, *args, **kwargs):
         response = super().post(request, *args, **kwargs)
@@ -54,6 +52,7 @@ class LogoutView(auth_views.LogoutView):
         return response
 
 
+# ------------------------------------------------------------------------------
 class RegisterView(GuestOnlyMixin, CreateView):
     template_name = 'accounts/register.html'
     form_class = RegisterForm
@@ -73,10 +72,12 @@ class RegisterView(GuestOnlyMixin, CreateView):
         return redirect('home')
 
 
+# ------------------------------------------------------------------------------
 class TermsView(TemplateView):
     template_name = 'accounts/terms.html'
 
 
+# ------------------------------------------------------------------------------
 class PasswordResetView(GuestOnlyMixin, auth_views.PasswordResetView):
     template_name = 'accounts/password_reset.html'
     form_class = PasswordResetRequestForm
@@ -92,23 +93,23 @@ class PasswordResetView(GuestOnlyMixin, auth_views.PasswordResetView):
             return self.form_invalid(form)
         throttle.count('reset-ip', ip, LIMIT_MINUTES)
         if throttle.over_limit('reset-email', email, RESETS_PER_EMAIL):
-            # Same page as always, so nobody learns whether the account exists; just no more e-mails this hour
             logger.warning('Password reset e-mail not sent again: %s', masked_email(email))
             return redirect(self.success_url)
         throttle.count('reset-email', email, LIMIT_MINUTES)
         try:
             return super().form_valid(form)
         except (smtplib.SMTPException, OSError):
-            # Wrong mail settings or the mail server is down: tell the teacher instead of a server error
             logger.exception('Password reset email could not be sent')
             form.add_error(None, 'No pudimos enviar el correo en este momento. Inténtalo de nuevo en unos minutos.')
             return self.form_invalid(form)
 
 
+# ------------------------------------------------------------------------------
 class PasswordResetSentView(auth_views.PasswordResetDoneView):
     template_name = 'accounts/password_reset_sent.html'
 
 
+# ------------------------------------------------------------------------------
 class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
     template_name = 'accounts/password_reset_confirm.html'
     form_class = NewPasswordForm

@@ -1,8 +1,3 @@
-{% comment %}
-Accessible form field: visible label, icon, help text and error linked to the control.
-Usage: {% include "includes/field.html" with field=form.email icon="mail" %}
-Optional: password=True (adds the show-password button), link_url and link_text.
-{% endcomment %}
 <div class="field">
     <div class="field__header">
         <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}</label>

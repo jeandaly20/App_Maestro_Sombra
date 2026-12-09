@@ -1,23 +1,3 @@
-"""
-Pedagogical relevance engine: relates the student's SEN (NEE), their individual pedagogical profile, the subject
-and what the activity really asks for, BEFORE an adaptation is generated. Deterministic, run in this server.
-
-What it decides (rules in code):
-- which demands the activity makes (reading, writing, calculation, sustained attention...), from its own text;
-- which of the student's NEE apply to THIS activity (dyscalculia does not apply to a reading without numbers);
-- which observed barriers, strengths and individual supports of the profile are relevant to it, each with a reason;
-- which DUA adjustments are suggested and why; and what information is missing.
-It never diagnoses, never adds conditions, never assumes a barrier affects every subject, and never states that an
-adaptation will work: the teacher reviews it.
-
-What the AI receives (privacy, LOPDP): by default only what derives from the NEE, the subject and the activity
-(`ai_prompt`); the profile is analysed here. It is added to the request (`share_profile=True`) only when
-students.models.ai_profile_allowed() says so: the system setting turned on AND an individual authorization in
-force covering it. Even then only fixed category labels are sent (`minimized_profile`), never the teacher's text.
-
-review_checks() are the automatic checks of the AI's answer before it is saved: they ask for the teacher's review,
-they never mark an adaptation as "pedagogically validated".
-"""
 import re
 import unicodedata
 
@@ -30,6 +10,7 @@ SHARED_NOTE = ('Con la autorización vigente del representante, se enviaron a la
                '(nunca el texto escrito). Revisa cómo se aplicaron.')
 
 
+# ------------------------------------------------------------------------------
 def plain(text):
     text = unicodedata.normalize('NFKD', str(text or ''))
     return ''.join(c for c in text if not unicodedata.combining(c)).lower()
@@ -39,8 +20,7 @@ def found(text, words):
     return [word for word in words if word in text]
 
 
-# ---------- Fixed vocabulary: the teacher writes freely, the engine maps it to these categories ----------
-
+# ------------------------------------------------------------------------------
 DEMANDS = {
     'lectura': 'la lectura', 'escritura': 'la escritura', 'calculo': 'el cálculo y las cantidades',
     'atencion': 'la atención sostenida', 'comprension': 'la comprensión de consignas', 'memoria': 'la memoria de trabajo',
@@ -83,7 +63,6 @@ SUPPORTS = {
     'apoyos_visuales': ('apoyos visuales', ['visual', 'imagen', 'pictogram', 'grafic', 'esquema'],
                         {'comprension', 'lectura', 'calculo', 'memoria'}),
     'pausas': ('pausas programadas', ['pausa', 'descanso', 'movimiento', 'pausas activas'], {'atencion', 'sensorial'}),
-    # Only where there are quantities: in a reading it would bring a mathematical adaptation that is not needed
     'material_concreto': ('material concreto', ['concreto', 'manipul', 'bloques', 'fichas', 'regleta', 'abaco'],
                           {'calculo'}),
     'tiempo_extra': ('tiempo adicional', ['tiempo adicional', 'mas tiempo', 'tiempo extra'],
@@ -95,7 +74,8 @@ SUPPORTS = {
     'tecnologia': ('apoyo tecnológico', ['audio', 'computador', 'tablet', 'calculadora'], {'lectura', 'escritura', 'calculo'}),
 }
 
-# What each NEE usually affects; whether it applies is decided against what the activity asks for
+
+# ------------------------------------------------------------------------------
 CONDITION_DEMANDS = {
     Condition.DYSLEXIA: {'lectura', 'escritura'},
     Condition.DYSCALCULIA: {'calculo'},
@@ -115,10 +95,8 @@ ADJUSTMENT_DEMANDS = {
 DIGIT_OPERATION = re.compile(r'\d+\s*(?:[x×+\-÷/:]|por|mas|menos)\s*\d+')
 
 
-# ---------- What the activity asks for ----------
-
+# ------------------------------------------------------------------------------
 def activity_demands(text, *, exercise_count=0, is_lesson=False, has_figures=False, subject_code=None):
-    """{demand: evidence} for the activity, from its own text. Only what the activity shows, nothing assumed."""
     t = plain(text)
     demands = {}
     if len(t) > 600 or found(t, ['lee ', 'lean', 'lectura', 'texto', 'cuento', 'parrafo']):
@@ -150,25 +128,18 @@ def activity_demands(text, *, exercise_count=0, is_lesson=False, has_figures=Fal
     return demands
 
 
-# ---------- The engine ----------
-
+# ------------------------------------------------------------------------------
 def _categories(text, vocabulary):
     t = plain(text)
     return [key for key, words in vocabulary.items() if found(t, words)]
 
 
 def _items(text):
-    """The teacher's text split into its items (sentences, commas or 'y' lists)."""
     return [part.strip() for part in re.split(r'[.;\n]|,|\by\b', str(text or '')) if len(part.strip()) > 3]
 
 
 def analyze(*, conditions, profile, subject_code, subject_name, topic, activity_text, exercise_count=0,
             has_figures=False, is_lesson=False, objective='', skill='', adjustments=(), share_profile=False):
-    """
-    The relevance of the student's NEE and profile for this activity. `profile` is a dict with
-    learning_strengths, learning_barriers and pedagogical_supports (free text, read only here).
-    Returns a dict that never contains the teacher's free text: only categories, labels and reasons.
-    """
     profile = profile or {}
     demands = activity_demands(activity_text, exercise_count=exercise_count, is_lesson=is_lesson,
                                has_figures=has_figures, subject_code=subject_code)
@@ -260,14 +231,12 @@ def analyze(*, conditions, profile, subject_code, subject_name, topic, activity_
 
 
 def minimized_profile(result):
-    """What could be sent if an authorization ever covers it: fixed labels only, never the teacher's words."""
     return {'barriers': [b['label'] for b in result['relevant_barriers']],
             'supports': [s['label'] for s in result['relevant_supports']],
             'strengths': [s['label'] for s in result['usable_strengths']]}
 
 
 def ai_prompt(result, subject_name):
-    """The part of the engine the AI may receive: derived from the NEE, the subject and the activity only."""
     lines = ['Pertinencia de las NEE para esta actividad (calculada por el sistema con las NEE y la propia '
              'actividad, sin datos personales). Aplica las reglas de una NEE solo donde la actividad lo exige:']
     for item in result['nee']:
@@ -284,7 +253,6 @@ def ai_prompt(result, subject_name):
                  'comprobar si ayudó. Si no hay información suficiente para justificar un ajuste, dilo en el motivo. '
                  'No menciones diagnósticos que no estén en las condiciones del estudiante.')
     if result['profile_shared_with_ai'] and (result['relevant_barriers'] or result['relevant_supports']):
-        # Authorized (setting + individual consent): fixed category labels only, never the teacher's words
         minimized = minimized_profile(result)
         lines.append('Perfil pedagógico del estudiante (categorías, sin datos personales): barreras observadas que '
                      f'se relacionan con la actividad: {", ".join(minimized["barriers"]) or "ninguna"}; apoyos '
@@ -294,12 +262,10 @@ def ai_prompt(result, subject_name):
 
 
 def storable(result):
-    """What is saved with the adaptation for the teacher's review (no free text of the profile)."""
     return {key: value for key, value in result.items() if key != 'ai_prompt'}
 
 
-# ---------- Automatic checks of the AI's answer (they ask for review, they never validate) ----------
-
+# ------------------------------------------------------------------------------
 DIAGNOSIS_WORDS = {
     Condition.DYSLEXIA: ['dislexia'], Condition.DYSCALCULIA: ['discalculia'],
     Condition.ADHD: ['tdah', 'deficit de atencion', 'hiperactividad'],
@@ -310,8 +276,8 @@ OTHER_DIAGNOSES = ['dispraxia', 'disgrafia', 'disortografia', 'sindrome de down'
                    'trastorno del lenguaje', 'altas capacidades']
 
 
+# ------------------------------------------------------------------------------
 def mentions(text, word):
-    """Whole-word match, so 'tea' is not found inside 'teatro'."""
     return re.search(rf'(?<![a-z]){re.escape(word)}(?![a-z])', text) is not None
 
 
@@ -345,10 +311,6 @@ def _student_text(content):
 
 
 def review_checks(content, *, kind, conditions, student_name='', original=None):
-    """
-    Automatic checks before the adaptation is saved. They never validate it pedagogically: they list what the
-    teacher must look at. kind: 'worksheet' or 'lesson'; original: the worksheet analysis or the lesson analysis.
-    """
     original = original or {}
     problems = []
     if kind == 'worksheet':

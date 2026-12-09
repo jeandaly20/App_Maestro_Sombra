@@ -1,11 +1,4 @@
-/*
- * Maestro Sombra – base styles
- * Tokens taken from the Stitch design system ("Serene Pedagogical System").
- * Accessibility: WCAG 2.2 AA contrast, visible focus, 44 px touch targets.
- */
-
 :root {
-    /* Colors */
     --color-primary: #00685f;
     --color-primary-hover: #005049;
     --color-primary-soft: #f0fdfa;
@@ -30,7 +23,6 @@
     --color-focus: #2563eb;
     --color-focus-ring: #bfdbfe;
 
-    /* SEN categories */
     --sen-dea: #4f46e5;
     --sen-dea-bg: #eef2ff;
     --sen-neuro: #0d7a70;
@@ -38,18 +30,15 @@
     --sen-id: #be185d;
     --sen-id-bg: #fdf2f8;
 
-    /* Typography */
     --font-heading: 'Lexend', system-ui, sans-serif;
     --font-body: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', system-ui, sans-serif;
 
-    /* Spacing (8 px grid) */
     --space-xs: 0.25rem;
     --space-sm: 0.5rem;
     --space-md: 1rem;
     --space-lg: 1.5rem;
     --space-xl: 2.5rem;
 
-    /* Radii and shadows */
     --radius-sm: 0.5rem;
     --radius-md: 1rem;
     --radius-lg: 1.5rem;
@@ -58,15 +47,14 @@
     --shadow-modal: 0 16px 32px -4px rgba(15, 23, 42, 0.12);
 }
 
-/* ---------- Reset ---------- */
-
+/* ------------------------------------------------------------------------------ */
 *,
 *::before,
 *::after {
     box-sizing: border-box;
 }
 
-/* The hidden attribute always wins over layout classes (grid, flex) */
+/* ------------------------------------------------------------------------------ */
 [hidden] {
     display: none !important;
 }
@@ -116,13 +104,13 @@ svg {
     max-width: 100%;
 }
 
-/* Visible keyboard focus (WCAG 2.4.7) */
+/* ------------------------------------------------------------------------------ */
 :focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
 }
 
-/* Screen readers only */
+/* ------------------------------------------------------------------------------ */
 .sr-only {
     position: absolute;
     width: 1px;
@@ -151,7 +139,7 @@ svg {
     color: #fff;
 }
 
-/* Icons (Material Symbols) */
+/* ------------------------------------------------------------------------------ */
 .icon {
     font-family: 'Material Symbols Outlined';
     font-size: 1.375rem;
@@ -164,8 +152,7 @@ svg {
     flex-shrink: 0;
 }
 
-/* ---------- Buttons ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .button {
     display: inline-flex;
     align-items: center;
@@ -240,8 +227,7 @@ svg {
     transform: none;
 }
 
-/* ---------- Forms ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .field {
     margin-bottom: var(--space-lg);
 }
@@ -369,8 +355,7 @@ select.field__control {
     cursor: pointer;
 }
 
-/* ---------- Alerts ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .alert {
     display: flex;
     gap: 0.75rem;
@@ -404,8 +389,7 @@ select.field__control {
     color: #003ea8;
 }
 
-/* ---------- Chips ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .chip {
     display: inline-flex;
     align-items: center;
@@ -432,8 +416,7 @@ select.field__control {
 .chip--neuro { background: var(--sen-neuro-bg); color: var(--sen-neuro); }
 .chip--id { background: var(--sen-id-bg); color: var(--sen-id); }
 
-/* ---------- Cards ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .card {
     padding: var(--space-lg);
     border: 1px solid var(--color-border);
@@ -441,8 +424,7 @@ select.field__control {
     background: var(--color-surface);
 }
 
-/* ---------- Brand ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .brand {
     display: flex;
     align-items: center;
@@ -484,7 +466,7 @@ select.field__control {
     font-size: 0.875rem;
 }
 
-/* Honors the reduced-motion preference */
+/* ------------------------------------------------------------------------------ */
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -501,19 +483,19 @@ select.field__control {
     }
 }
 
-/* A form's work in progress put back after a reload (forms.js, data-draft) */
+/* ------------------------------------------------------------------------------ */
 .draft-notice { align-items: center; flex-wrap: wrap; }
 .draft-notice p { flex: 1 1 260px; margin: 0; }
 .draft-notice .button { margin-left: auto; }
 
-/* The logo's mark (hand, book and child); the name and tagline beside it are text */
+/* ------------------------------------------------------------------------------ */
 .brand__mark {
     flex-shrink: 0;
     width: auto;
     height: 52px;
 }
 
-/* In the narrow sidebar the mark is smaller, so the name stays on one line */
+/* ------------------------------------------------------------------------------ */
 .sidebar .brand__mark {
     height: 40px;
 }

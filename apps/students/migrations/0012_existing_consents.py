@@ -1,10 +1,3 @@
-"""
-The authorizations already signed become consent records with exactly the scope of their text, never wider:
-- the signed registration form ("la IA recibe solo el grado y la necesidad educativa"): internal treatment and
-  sending grade and NEE to the AI; NOT the pedagogical profile;
-- an older authorization without a signed file (the former checkbox): internal treatment only.
-Nothing in the students is changed, and the signed files stay where they are (only their path is referenced).
-"""
 from django.db import migrations
 
 REGISTRATION_VERSION = 'REGISTRO-2026-v1'
@@ -30,12 +23,10 @@ def keep_existing_consents(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ('students', '0011_student_consent'),
     ]
 
     operations = [
-        # Going back removes only the consent table (0011); these rows need no undoing of their own
         migrations.RunPython(keep_existing_consents, migrations.RunPython.noop),
     ]

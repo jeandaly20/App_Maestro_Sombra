@@ -22,11 +22,10 @@ logger = logging.getLogger('maestro_sombra')
 PENDING_DOWNLOAD = 'pending_download'
 
 
+# ------------------------------------------------------------------------------
 class EvaluationReportView(LoginRequiredMixin, View):
-    """The PDF report of a finished evaluation, for the school's paperwork. Only the student's own teacher."""
-
     def get(self, request, pk):
-        adaptation = own_adaptation(request, pk)  # 404 for another teacher's adaptation
+        adaptation = own_adaptation(request, pk)
         evaluation = Evaluation.objects.filter(adaptation=adaptation, status=EvaluationStatus.FINAL,
                                                record_status=RecordStatus.ACTIVE).first()
         if evaluation is None:
@@ -39,11 +38,10 @@ class EvaluationReportView(LoginRequiredMixin, View):
         return response
 
 
+# ------------------------------------------------------------------------------
 class EvaluationRecommendationReviewView(LoginRequiredMixin, View):
-    """The teacher marks the recommendation of an evaluation as reviewed (only for their own worksheets)."""
-
     def post(self, request, pk):
-        adaptation = own_adaptation(request, pk)  # 404 for another teacher's adaptation
+        adaptation = own_adaptation(request, pk)
         evaluation = get_object_or_404(Evaluation, adaptation=adaptation)
         evaluation.recommendation_reviewed_at = timezone.now()
         evaluation.save(update_fields=['recommendation_reviewed_at', 'updated_at'])
@@ -51,12 +49,12 @@ class EvaluationRecommendationReviewView(LoginRequiredMixin, View):
         return redirect('evaluation', pk=adaptation.pk)
 
 
+# ------------------------------------------------------------------------------
 class EvaluationView(LoginRequiredMixin, View):
-    """Evaluation of one adaptation after using it in class (one per version)."""
     template_name = 'evaluations/evaluation_form.html'
 
     def get_evaluation(self, request, pk):
-        adaptation = own_adaptation(request, pk)  # 404 for another teacher's adaptation
+        adaptation = own_adaptation(request, pk)
         try:
             return adaptation.evaluation
         except Evaluation.DoesNotExist:
@@ -90,8 +88,7 @@ class EvaluationView(LoginRequiredMixin, View):
             messages.success(request, 'Borrador guardado. Puedes terminar la evaluación más tarde.')
             return redirect('evaluation', pk=adaptation.pk)
 
-        services.recommend(evaluation)  # never fails because of the AI: local rules take over
-        # The report for the school's paperwork downloads by itself on the next page (see core.context_processors)
+        services.recommend(evaluation)
         request.session[PENDING_DOWNLOAD] = reverse('evaluation_report', args=[adaptation.pk])
         if evaluation.recommendation_source == 'AI':
             messages.success(request, 'Evaluación guardada. La IA preparó una recomendación con los indicadores '

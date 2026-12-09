@@ -1,7 +1,5 @@
 from django.db import migrations
 
-# Names Django generated from the old table names: the automatic "not negative" checks
-# of positive integer fields and the admin log's foreign key to the teacher.
 RENAME = """
 ALTER TABLE trx_curricular_adaptation
     RENAME CONSTRAINT adaptations_curricularadaptation_generation_time_sec_check TO adaptation_generation_time_not_negative;
@@ -23,7 +21,6 @@ END $$;
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ('core', '0001_key_and_index_names'),
         ('admin', '0003_logentry_add_action_flag_choices'),

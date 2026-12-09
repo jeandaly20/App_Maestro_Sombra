@@ -23,7 +23,6 @@
 </nav>
 {% endif %}
 
-{# ---------- Summary ---------- #}
 <section class="progress-summary" aria-label="Resumen">
     <div class="card progress-stat"><p class="progress-stat__value">{{ total }}</p><p class="progress-stat__label">actividad{{ total|pluralize:"es" }} evaluada{{ total|pluralize }}</p></div>
     <div class="card progress-stat"><p class="progress-stat__value">{{ subjects|length }}</p><p class="progress-stat__label">asignatura{{ subjects|length|pluralize }} con evaluaciones</p></div>
@@ -35,7 +34,6 @@
 {% endif %}
 
 {% if total %}
-{# ---------- The whole progress in one document, for the institution ---------- #}
 <section class="card progress-section progress-report" aria-labelledby="report-title">
     <div class="progress-report__intro">
         <h2 id="report-title"><span class="icon" aria-hidden="true">picture_as_pdf</span>Informe de avance (PDF)</h2>
@@ -64,7 +62,6 @@
 </section>
 {% else %}
 
-{# ---------- Achievement chart, one per subject (subjects are never mixed) ---------- #}
 <section class="card progress-section" aria-labelledby="chart-title">
     <h2 id="chart-title"><span class="icon" aria-hidden="true">show_chart</span>Logro del objetivo adaptado (escala −2 a +2)</h2>
     <p class="progress-note">Cada punto es una evaluación real, en orden de registro. Las evaluaciones sin este dato no se dibujan ni se completan. Un gráfico por asignatura.</p>
@@ -121,7 +118,6 @@
     {% endfor %}
 </section>
 
-{# ---------- Comparable activities ---------- #}
 <section class="card progress-section" aria-labelledby="groups-title">
     <h2 id="groups-title"><span class="icon" aria-hidden="true">compare_arrows</span>Evolución observada por asignatura</h2>
     <p class="progress-note">Se comparan todas las clases evaluadas de la misma asignatura, en orden, con al menos {{ min_for_trend }} evaluaciones; las asignaturas no se mezclan. Cada clase puede trabajar otra destreza: tenlo en cuenta al leer la evolución. {{ observed_note }}</p>
@@ -139,7 +135,6 @@
 </section>
 
 <div class="progress-columns">
-    {# ---------- Support and overload ---------- #}
     <section class="card progress-section" aria-labelledby="supports-title">
         <h2 id="supports-title"><span class="icon" aria-hidden="true">support</span>Apoyos</h2>
         <h3>Aplicados durante la actividad (registrados por el docente)</h3>
@@ -167,7 +162,6 @@
     </section>
 </div>
 
-{# ---------- Insufficient information ---------- #}
 {% if insufficient %}
 <section class="card progress-section progress-section--warning" aria-labelledby="gaps-title">
     <h2 id="gaps-title"><span class="icon" aria-hidden="true">info</span>Información insuficiente</h2>
@@ -176,7 +170,6 @@
 {% endif %}
 {% endif %}
 
-{# ---------- Recommendations ---------- #}
 {% if recommendations %}
 <section class="card progress-section" id="recomendaciones" aria-labelledby="recs-title">
     <h2 id="recs-title"><span class="icon" aria-hidden="true">lightbulb</span>Recomendaciones para revisar</h2>
@@ -204,7 +197,6 @@
 {% endif %}
 
 {% if total %}
-{# ---------- Chronological history (also the table view of the chart) ---------- #}
 <section class="card progress-section" aria-labelledby="history-title">
     <h2 id="history-title"><span class="icon" aria-hidden="true">history</span>Historial cronológico</h2>
     <div class="progress-table-wrap">

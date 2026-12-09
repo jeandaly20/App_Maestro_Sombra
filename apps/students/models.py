@@ -22,11 +22,8 @@ MIN_AGE, MAX_AGE = 3, 18
 DOCUMENT_TYPES = [('application/pdf', 'PDF'), ('image/jpeg', 'Imagen JPG'), ('image/png', 'Imagen PNG')]
 
 
+# ------------------------------------------------------------------------------
 class Student(models.Model):
-    """
-    Student with special educational needs (SEN). Identified by a pseudonym;
-    the real name and notes are stored encrypted and never sent to the AI.
-    """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     teacher = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='students',
@@ -44,21 +41,16 @@ class Student(models.Model):
     diagnosis_source = models.CharField('respaldo del diagnóstico', max_length=16, choices=DiagnosisSource.choices,
                                         default=DiagnosisSource.IN_EVALUATION)
     diagnosis_date = models.DateField('fecha del informe', null=True, blank=True)
-    # Optional encrypted copy of the document (see documents.py); only the storage path is kept here
     diagnosis_file = models.CharField('documento de respaldo (cifrado)', max_length=255, blank=True, editable=False)
     diagnosis_file_type = models.CharField('tipo de archivo', max_length=20, blank=True, editable=False,
                                            choices=DOCUMENT_TYPES)
     diagnosis_consent_at = models.DateTimeField('autorización del representante', null=True, blank=True,
                                                 editable=False)
-    # The authorization signed by the legal representative (the app's printable form), encrypted like the document
     consent_file = models.CharField('autorización firmada (cifrada)', max_length=255, blank=True, editable=False)
     consent_file_type = models.CharField('tipo de archivo de la autorización', max_length=20, blank=True,
                                          editable=False, choices=DOCUMENT_TYPES)
-    # Result of the local reading of the document (documents.check_document); its text is never stored
     diagnosis_check = models.JSONField('revisión automática del documento', null=True, blank=True, editable=False)
     notes = EncryptedTextField('observaciones', blank=True, help_text='Se guardan cifradas.')
-    # Individual pedagogical profile, written by the teacher for THIS student (not inferred from the NEE).
-    # Encrypted like the notes; not sent to the AI yet.
     learning_strengths = EncryptedTextField('fortalezas del estudiante', blank=True, default='')
     learning_barriers = EncryptedTextField('barreras de aprendizaje observadas', blank=True, default='')
     pedagogical_supports = EncryptedTextField('apoyos pedagógicos individuales', blank=True, default='')
@@ -73,7 +65,6 @@ class Student(models.Model):
         verbose_name = 'estudiante'
         verbose_name_plural = 'estudiantes'
         constraints = [
-            # The database rejects unknown conditions even if they bypass Django
             models.CheckConstraint(
                 condition=models.Q(conditions__contained_by=Condition.values),
                 name='student_conditions_valid',
@@ -93,13 +84,11 @@ class Student(models.Model):
             models.CheckConstraint(
                 condition=models.Q(diagnosis_source__in=DiagnosisSource.values), name='student_diagnosis_source_valid'
             ),
-            # A declared document needs its date; an attached document already carries it
             models.CheckConstraint(
                 condition=models.Q(diagnosis_source=DiagnosisSource.IN_EVALUATION) | models.Q(diagnosis_date__isnull=False)
                 | ~models.Q(diagnosis_file=''),
                 name='student_diagnosis_has_date',
             ),
-            # A stored document needs the representative's authorization and a real document type
             models.CheckConstraint(
                 condition=models.Q(diagnosis_file='') | models.Q(diagnosis_consent_at__isnull=False),
                 name='student_document_has_consent',
@@ -112,7 +101,6 @@ class Student(models.Model):
                 condition=models.Q(diagnosis_file_type='') | models.Q(diagnosis_file_type__in=[t for t, _ in DOCUMENT_TYPES]),
                 name='student_document_type_valid',
             ),
-            # A stored signed authorization has a real file type and its date
             models.CheckConstraint(
                 condition=models.Q(consent_file='') | (models.Q(consent_file_type__in=[t for t, _ in DOCUMENT_TYPES])
                                                    & models.Q(diagnosis_consent_at__isnull=False)),
@@ -122,7 +110,6 @@ class Student(models.Model):
                 condition=models.Q(record_status__in=RecordStatus.values), name='student_record_status_valid'
             ),
         ]
-        # The 3-active-students-per-teacher limit is also enforced by a PostgreSQL trigger
 
     @property
     def age(self):
@@ -141,12 +128,10 @@ class Student(models.Model):
 
     @property
     def condition_badges(self):
-        """(label, group key) pairs, so each condition is colored by its own group."""
         return [(Condition(value).label, group_of(value).key) for value in self.conditions]
 
     @property
     def groups(self):
-        """Condition groups of the student, without repeats and in catalog order."""
         found = []
         for condition in self.conditions:
             group = group_of(condition)
@@ -160,7 +145,6 @@ class Student(models.Model):
 
     @property
     def recommended_adjustments(self):
-        """UDL adjustments recommended for all of the student's groups (shown as automatic guidelines)."""
         labels = []
         for group in self.groups:
             for label in group.adjustment_labels:
@@ -177,7 +161,6 @@ class Student(models.Model):
         chosen = set(self.conditions or [])
         if set(INTELLECTUAL_DISABILITY) <= chosen:
             raise ValidationError({'conditions': 'Elige un solo nivel de discapacidad intelectual: leve o moderada.'})
-        # A limit of this version (its adaptation rules do not cover these combinations), not a clinical rule
         if chosen & set(LEARNING_DISORDERS) and chosen & set(INTELLECTUAL_DISABILITY):
             raise ValidationError({'conditions': UNSUPPORTED_COMBINATION})
         self.clean_diagnosis(chosen)
@@ -200,7 +183,7 @@ class Student(models.Model):
             return
         attached = getattr(self, 'document_attached', self.has_document)
         if not self.diagnosis_date:
-            if attached:  # the attached document already carries the date
+            if attached:
                 return self.check_disability_source(chosen)
             raise ValidationError({'diagnosis_date': 'Indica la fecha del informe o certificado, o adjunta el documento.'})
         if self.diagnosis_date > date.today():
@@ -220,7 +203,6 @@ class Student(models.Model):
 
     @property
     def profile_sections(self):
-        """How many of the three parts of the pedagogical profile are written (0 to 3)."""
         return sum(1 for text in (self.learning_strengths, self.learning_barriers, self.pedagogical_supports)
                    if (text or '').strip())
 
@@ -238,7 +220,6 @@ class Student(models.Model):
 
     @property
     def diagnosis_status(self):
-        """Short label for the directory: how well the diagnosis is backed."""
         if self.has_document:
             return 'Documento adjunto'
         if self.is_diagnosis_pending:
@@ -247,7 +228,6 @@ class Student(models.Model):
 
     @property
     def document_check(self):
-        """(level, text) of the automatic reading: 'ok', 'warn' or 'manual'. It flags, it never proves."""
         check = self.diagnosis_check or {}
         if not self.has_document:
             return None
@@ -255,7 +235,6 @@ class Student(models.Model):
             return 'manual', 'No se pudo leer su texto (foto borrosa o escaneo de baja calidad): revísalo manualmente.'
         missing = [label for key, label in (('name', 'el nombre del estudiante'), ('institution', 'la institución'),
                                               ('diagnosis', 'el diagnóstico')) if not check.get(key)]
-        # OCR can misread a photo, so its mismatches ask for a look instead of suggesting a wrong document
         source = ' (leído de la imagen)' if check.get('method') == 'ocr' else ''
         if not missing:
             return 'ok', f'Coincide el nombre, la institución y el diagnóstico{source}.'
@@ -271,10 +250,8 @@ class Student(models.Model):
         return self.pseudonym
 
 
-# ---------------- Individual consent for each kind of data processing ----------------
-
+# ------------------------------------------------------------------------------
 class Treatment(models.TextChoices):
-    """What the legal representative authorizes. Each one is separate: one never implies another."""
     INTERNAL = 'INTERNAL', 'Tratamiento interno para la gestión educativa'
     AI_ADAPTATION = 'AI_ADAPTATION', 'Envío a un proveedor de IA para generar adaptaciones (grado y NEE, con seudónimo)'
     AI_PROFILE = 'AI_PROFILE', 'Uso del perfil pedagógico (solo categorías) en solicitudes a un proveedor de IA'
@@ -282,24 +259,20 @@ class Treatment(models.TextChoices):
                                       'estructurados, nunca observaciones)')
 
 
+# ------------------------------------------------------------------------------
 class ConsentStatus(models.TextChoices):
     ACTIVE = 'ACTIVE', 'Vigente'
     REVOKED = 'REVOKED', 'Revocada'
     REPLACED = 'REPLACED', 'Reemplazada'
 
 
-# The authorization of the registration form (apps/students/consent.py): its text covers keeping the data and
-# sending the grade and the NEE to the AI, NOT the pedagogical profile
+# ------------------------------------------------------------------------------
 REGISTRATION_CONSENT_VERSION = 'REGISTRO-2026-v1'
 REGISTRATION_TREATMENTS = [Treatment.INTERNAL, Treatment.AI_ADAPTATION]
 
 
+# ------------------------------------------------------------------------------
 class StudentConsent(models.Model):
-    """
-    One signed authorization of a student's legal representative: its document version, date, the treatments it
-    covers and whether it is still in force. The signed file is stored encrypted (documents.py); only its storage
-    path is kept here. A legal professional reviews the text: the app neither writes nor approves it.
-    """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='consents', verbose_name='estudiante')
     document_version = models.CharField('versión del documento', max_length=40)
@@ -324,7 +297,6 @@ class StudentConsent(models.Model):
                                    name='student_consent_treatments_valid'),
             models.CheckConstraint(condition=models.Q(treatments__len__gte=1), name='student_consent_has_treatment'),
             models.CheckConstraint(condition=models.Q(status__in=ConsentStatus.values), name='student_consent_status_valid'),
-            # In force means not revoked; revoked or replaced always says when
             models.CheckConstraint(
                 condition=(models.Q(status=ConsentStatus.ACTIVE, revoked_at__isnull=True)
                        | (~models.Q(status=ConsentStatus.ACTIVE) & models.Q(revoked_at__isnull=False))),
@@ -343,25 +315,16 @@ class StudentConsent(models.Model):
         return f'{self.student.pseudonym} · {self.document_version}'
 
 
+# ------------------------------------------------------------------------------
 def consent_allows(student, treatment):
-    """Whether THIS student has an authorization in force that covers this treatment."""
     return student.consents.filter(status=ConsentStatus.ACTIVE, treatments__contains=[treatment]).exists()
 
 
 def ai_profile_allowed(student):
-    """
-    The pedagogical profile may reach the AI only with both: the system setting turned on explicitly, and an
-    individual authorization in force that covers it. Off by default; missing either keeps it out.
-    """
     return bool(getattr(settings, 'AI_PROFILE_TRANSFER_ENABLED', False)) and \
         consent_allows(student, Treatment.AI_PROFILE)
 
 
 def ai_evaluation_allowed(student):
-    """
-    The structured indicators of a classroom evaluation may reach the AI only with both: the system setting
-    turned on explicitly, and an authorization in force of THIS student that names this treatment. No other
-    authorization (registration, adaptations, profile) implies it. The teacher's observations never go.
-    """
     return bool(getattr(settings, 'AI_EVALUATION_TRANSFER_ENABLED', False)) and \
         consent_allows(student, Treatment.AI_EVALUATION)

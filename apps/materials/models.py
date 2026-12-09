@@ -9,8 +9,8 @@ from django.db import models
 from apps.core.choices import RecordStatus
 
 
+# ------------------------------------------------------------------------------
 class Subject(models.Model):
-    """Fixed catalog of EGB subjects. Teachers only pick one."""
     name = models.CharField('nombre', max_length=60, unique=True)
     code = models.CharField('abreviatura', max_length=3, unique=True,
                             help_text='Se usa en el código ADAP-MAT-…')
@@ -32,6 +32,7 @@ class Subject(models.Model):
         return self.name
 
 
+# ------------------------------------------------------------------------------
 class InputType(models.TextChoices):
     PHOTO = 'PHOTO', 'Foto del cuaderno o la pizarra'
     PDF = 'PDF', 'PDF'
@@ -39,6 +40,7 @@ class InputType(models.TextChoices):
     TEXT = 'TEXT', 'Texto escrito o pegado'
 
 
+# ------------------------------------------------------------------------------
 class MaterialStatus(models.TextChoices):
     PENDING = 'PENDING', 'Pendiente'
     PROCESSING = 'PROCESSING', 'Procesando'
@@ -54,20 +56,19 @@ EXTENSIONS_BY_TYPE = {
 ALLOWED_EXTENSIONS = [ext for extensions in EXTENSIONS_BY_TYPE.values() for ext in extensions]
 
 
+# ------------------------------------------------------------------------------
 def validate_size(file):
     if file.size > settings.MAX_UPLOAD_MB * 1024 * 1024:
         raise ValidationError(f'El archivo supera los {settings.MAX_UPLOAD_MB} MB.')
 
 
 def material_path(instance, filename):
-    # Stored on disk under its UUID; the original name is kept only in file_name
     extension = Path(filename).suffix.lower()
     return f'materials/{instance.teacher_id}/{instance.id}{extension}'
 
 
+# ------------------------------------------------------------------------------
 class OriginalMaterial(models.Model):
-    """Worksheet uploaded by the teacher (photo, PDF, Word or text) and Gemini's analysis."""
-
     Status = MaterialStatus
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -92,11 +93,9 @@ class OriginalMaterial(models.Model):
     size_kb = models.PositiveIntegerField('tamaño (KB)', null=True, blank=True)
     input_text = models.TextField('texto ingresado', blank=True)
     status = models.CharField('estado', max_length=10, choices=Status.choices, default=Status.PENDING)
-    ai_analysis = models.JSONField('análisis de la IA', null=True, blank=True)  # jsonb in PostgreSQL
+    ai_analysis = models.JSONField('análisis de la IA', null=True, blank=True)
     ai_error = models.TextField('error de la IA', blank=True)
-    # What the AI is doing now, shown to the teacher while she waits ("Leyendo el libro…")
     progress = models.CharField('avance', max_length=120, blank=True)
-    # The students (by id) and rules of the request, kept so "adaptar de todas formas" can run it again
     job = models.JSONField('pedido de adaptación', null=True, blank=True)
     record_status = models.CharField('estado del registro', max_length=8, choices=RecordStatus.choices,
                                      default=RecordStatus.ACTIVE)
@@ -115,8 +114,6 @@ class OriginalMaterial(models.Model):
             models.CheckConstraint(
                 condition=models.Q(input_type__in=InputType.values), name='material_input_type_valid'
             ),
-            # Text: the text is required. Photo, PDF or Word: the file is required. A deleted (inactive)
-            # material no longer keeps its file (data minimization), so the rule applies to active ones only.
             models.CheckConstraint(
                 condition=(
                     models.Q(input_type=InputType.TEXT) & ~models.Q(input_text='')
@@ -133,14 +130,12 @@ class OriginalMaterial(models.Model):
     def clean(self):
         if self.input_type in EXTENSIONS_BY_TYPE and self.file:
             extension = Path(self.file.name).suffix.lower().lstrip('.')
-            # Several photos of the notebook are kept together as one PDF
             allowed = EXTENSIONS_BY_TYPE[self.input_type] + (['pdf'] if self.input_type == InputType.PHOTO else [])
             if extension not in allowed:
                 raise ValidationError({'file': 'El archivo no corresponde al tipo de entrada elegido.'})
 
     @property
     def is_single_photo(self):
-        """One photo, shown as an image; several photos are kept as one PDF and opened as a file."""
         return self.input_type == InputType.PHOTO and bool(self.file) and not self.file.name.lower().endswith('.pdf')
 
     def __str__(self):

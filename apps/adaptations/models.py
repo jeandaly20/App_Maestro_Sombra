@@ -9,30 +9,27 @@ from django.db import models
 from apps.core.choices import AdaptationGrade, ColorFilter, Condition, RecordStatus, UdlAdjustment
 
 
+# ------------------------------------------------------------------------------
 def conditions_label(conditions):
-    """'DEA: Dislexia + TDAH': all the conditions a worksheet or a class was adapted for."""
     return ' + '.join(Condition(value).label for value in conditions)
 from apps.materials.models import MaterialStatus, OriginalMaterial, Subject
 from apps.students.models import Student
 
 
+# ------------------------------------------------------------------------------
 class AdaptationStatus(models.TextChoices):
     IN_REVIEW = 'IN_REVIEW', 'En revisión'
     APPROVED = 'APPROVED', 'Aprobada'
     EXPORTED = 'EXPORTED', 'Exportada'
 
 
+# ------------------------------------------------------------------------------
 def pdf_path(instance, filename):
     return f'adaptations/{instance.material.teacher_id}/{instance.code}-v{instance.version}.pdf'
 
 
+# ------------------------------------------------------------------------------
 class CurricularAdaptation(models.Model):
-    """
-    Worksheet adapted by the AI for one student, following the rules of all their conditions
-    (conditions). "condition" keeps the first one: it groups the versions of the same worksheet.
-    Each regeneration creates a new version that points to the previous one.
-    """
-
     Status = AdaptationStatus
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -61,7 +58,7 @@ class CurricularAdaptation(models.Model):
     color_filter = models.CharField(
         'filtro cromático', max_length=10, choices=ColorFilter.choices, default=ColorFilter.NONE
     )
-    content = models.JSONField('contenido')  # jsonb: restructured worksheet and figure descriptions
+    content = models.JSONField('contenido')
     status = models.CharField('estado', max_length=12, choices=Status.choices, default=Status.IN_REVIEW)
     pdf = models.FileField('PDF', upload_to=pdf_path, blank=True)
     ai_model = models.CharField('modelo de IA', max_length=50, blank=True)
@@ -95,7 +92,6 @@ class CurricularAdaptation(models.Model):
                 condition=models.Q(color_filter__in=ColorFilter.values), name='adaptation_color_filter_valid'
             ),
             models.CheckConstraint(condition=models.Q(version__gte=1), name='adaptation_version_positive'),
-            # A version cannot be regenerated from itself
             models.CheckConstraint(
                 condition=~models.Q(source_adaptation=models.F('id')), name='adaptation_source_not_self'
             ),
@@ -126,7 +122,6 @@ class CurricularAdaptation(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.code:
-            # e.g. ADAP-MAT-3F9A21 (subject code + 6 characters of the UUID)
             self.code = f'ADAP-{self.material.subject.code}-{self.id.hex[:6].upper()}'
         super().save(*args, **kwargs)
 
@@ -137,8 +132,8 @@ class CurricularAdaptation(models.Model):
 PLAN_SUFFIXES = ('.xlsx', '.xls', '.docx', '.pdf')
 
 
+# ------------------------------------------------------------------------------
 def lesson_plan_path(instance, filename):
-    # The teacher's own file (Excel, Word or PDF), stored under its UUID and only served back to them
     suffix = Path(filename).suffix.lower()
     return f'lessons/{instance.teacher_id}/{instance.id}{suffix if suffix in PLAN_SUFFIXES else ".xlsx"}'
 
@@ -147,12 +142,8 @@ def lesson_guide_path(instance, filename):
     return f'lessons/{instance.teacher_id}/{instance.id}-guia{Path(filename).suffix.lower()}'
 
 
+# ------------------------------------------------------------------------------
 class LessonPlan(models.Model):
-    """
-    "Adaptar clase": one session of the teacher's class plan (Excel), the student book pages of that
-    class (kept as an OriginalMaterial, adapted like any worksheet) and, optionally, the teacher guide.
-    """
-
     Status = MaterialStatus
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -173,7 +164,7 @@ class LessonPlan(models.Model):
     analysis = models.JSONField('análisis de la IA', null=True, blank=True)
     status = models.CharField('estado', max_length=10, choices=Status.choices, default=Status.PENDING)
     ai_error = models.TextField('error de la IA', blank=True)
-    progress = models.CharField('avance', max_length=120, blank=True)  # what the AI is doing now
+    progress = models.CharField('avance', max_length=120, blank=True)
     record_status = models.CharField('estado del registro', max_length=8, choices=RecordStatus.choices,
                                      default=RecordStatus.ACTIVE)
     created_at = models.DateTimeField('creado', auto_now_add=True)
@@ -192,7 +183,6 @@ class LessonPlan(models.Model):
 
     @property
     def plan_format(self):
-        """The format the adapted class is given back in: the same one the teacher uploaded (xlsx, pdf or docx)."""
         suffix = Path(self.plan_file_name or '').suffix.lower()
         return {'.pdf': 'pdf', '.docx': 'docx'}.get(suffix, 'xlsx')
 
@@ -202,16 +192,14 @@ class LessonPlan(models.Model):
 
     @property
     def is_week(self):
-        """The teacher chose a whole week (all its sessions) instead of one session."""
         return self.session_label.lower().startswith('semana')
 
     def __str__(self):
         return f'{self.session_label} · {self.title}'.strip(' ·') or 'Clase'
 
 
+# ------------------------------------------------------------------------------
 class LessonAdaptation(models.Model):
-    """The class adapted for one student: plan row for the coordinator, guide for the shadow teacher."""
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     lesson = models.ForeignKey(LessonPlan, on_delete=models.CASCADE, related_name='adaptations',
                                verbose_name='clase')
@@ -226,7 +214,6 @@ class LessonAdaptation(models.Model):
     worksheet = models.ForeignKey(CurricularAdaptation, on_delete=models.SET_NULL, null=True, blank=True,
                                   related_name='lesson_adaptations', verbose_name='ficha adaptada')
     content = models.JSONField('contenido')
-    # The teacher reviews the adapted class (what goes in the Excel) before its worksheet and the download
     status = models.CharField('estado', max_length=12, choices=AdaptationStatus.choices,
                               default=AdaptationStatus.IN_REVIEW)
     ai_model = models.CharField('modelo de IA', max_length=50, blank=True)
@@ -261,7 +248,6 @@ class LessonAdaptation(models.Model):
 
     @property
     def active_worksheet(self):
-        """Its worksheet, unless it was deleted from the bank."""
         worksheet = self.worksheet
         return worksheet if worksheet and worksheet.record_status == RecordStatus.ACTIVE else None
 
@@ -276,7 +262,6 @@ class LessonAdaptation(models.Model):
 
     @property
     def is_ready(self):
-        """Class and worksheet reviewed: the student's folder can go in the ZIP."""
         return self.is_class_approved and self.is_worksheet_approved
 
     def __str__(self):

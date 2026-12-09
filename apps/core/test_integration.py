@@ -1,8 +1,3 @@
-"""
-Task 5: end-to-end integration tests through the real views (scenarios A to D), the 23 NEE combinations and the
-failure and recovery cases. Gemini is simulated (at the client or at the HTTP level); made-up data only.
-Run in the isolated environment: python manage.py test apps --settings=config.settings_test --keepdb
-"""
 import io
 import json
 import urllib.error
@@ -32,8 +27,8 @@ from apps.students.models import Student, StudentConsent, Treatment
 from apps.students.tests import NOT_SUPPORTED, student_data
 
 
+# ------------------------------------------------------------------------------
 def word_file(text):
-    """The worksheet as a Word file: typed text is no longer an input of "Adaptar material"."""
     from docx import Document
     document = Document()
     for line in text.split('\n'):
@@ -51,9 +46,8 @@ PROFILE = {'learning_strengths': 'Comprende bien las explicaciones orales.',
 SECRET = 'Observación privada: hoy llegó muy cansado porque su familia se mudó.'
 
 
+# ------------------------------------------------------------------------------
 class Now:
-    """Runs the background job at once, in the test's own transaction."""
-
     def __init__(self, target, daemon=None, **kwargs):
         self.target = target
 
@@ -61,6 +55,7 @@ class Now:
         self.target()
 
 
+# ------------------------------------------------------------------------------
 @contextmanager
 def synchronous(fake=None):
     fake = fake or FakeGemini()
@@ -86,7 +81,6 @@ def scanned_pdf_bytes():
 
 
 def plan_bytes():
-    """A made-up weekly plan: one sheet per week, three sessions with title, objective, skill and activities."""
     book = Workbook()
     sheet = book.active
     sheet.title = 'Semana 1'
@@ -109,6 +103,7 @@ def flashes(response):
     return ' '.join(str(m) for m in get_messages(response.wsgi_request))
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class IntegrationBase(TestCase):
     @classmethod
@@ -136,10 +131,6 @@ class IntegrationBase(TestCase):
                 default_storage.delete(adaptation.pdf.name)
 
     def created(self, queryset, action):
-        """
-        The record the action created, found by exclusion. Not by created_at: on Windows the clock moves in steps
-        of 15.6 ms, so two records made one after the other can share the same time (Task 5.1).
-        """
         before = set(queryset.values_list('pk', flat=True))
         result = action()
         return result, queryset.exclude(pk__in=before).get()
@@ -158,6 +149,7 @@ class IntegrationBase(TestCase):
         return response, material, used
 
 
+# ------------------------------------------------------------------------------
 class ScenarioTests(IntegrationBase):
     def test_A_register_adapt_review_pdf_and_bank(self):
         student = self.register(('DYSLEXIA', 'ADHD'))
@@ -172,7 +164,6 @@ class ScenarioTests(IntegrationBase):
         self.assertTrue(adaptation.content['review_checks']['teacher_review_required'])
         page = self.client.get(reverse('material_detail', args=[material.pk])).content.decode()
         self.assertIn('Pertinencia pedagógica y comprobaciones', page)
-        # The PDF only after approval
         self.assertEqual(self.client.get(reverse('adaptation_pdf', args=[adaptation.pk])).status_code, 302)
         self.client.post(reverse('adaptation_action', args=[adaptation.pk]), {'action': 'approve'})
         pdf = self.client.get(reverse('adaptation_pdf', args=[adaptation.pk]))
@@ -206,14 +197,13 @@ class ScenarioTests(IntegrationBase):
         moments = adapted.content['moments']
         self.assertTrue(moments and all(m.get('name') and m.get('duration') for m in moments))
         self.assertTrue(adapted.content.get('adapted_objective'))
-        # Review, approve the class and its worksheet, then download everything
         saved = self.client.post(reverse('lesson_save', args=[adapted.pk]),
                                  {'action': 'approve', 'plan_row': 'Segmentar las consignas.'})
         self.assertEqual(saved.status_code, 302)
         self.client.post(reverse('adaptation_action', args=[adapted.worksheet.pk]), {'action': 'approve'})
         excel = self.client.get(reverse('lesson_excel', args=[adapted.pk]))
         self.assertEqual(excel.status_code, 200)
-        self.assertTrue(excel.content.startswith(b'PK'))  # an .xlsx, like the uploaded plan
+        self.assertTrue(excel.content.startswith(b'PK'))
         archive = self.client.get(reverse('lesson_zip', args=[lesson.pk]))
         self.assertEqual(archive.status_code, 200)
         names = zipfile.ZipFile(io.BytesIO(archive.content)).namelist()
@@ -234,14 +224,13 @@ class ScenarioTests(IntegrationBase):
         self.assertEqual((evaluation.status, evaluation.recommendation_source), (EvaluationStatus.FINAL, 'LOCAL'))
         self.assertTrue(any('Pausas programadas' in item['text'] for item in evaluation.local_recommendations))
         self.assertNotIn('cansado', fake.everything())
-        # The new version exists and the previous one is kept with its evaluation
         versions = list(material.adaptations.order_by('version'))
         self.assertEqual([v.version for v in versions], [1, 2])
         self.assertEqual(versions[1].source_adaptation, first)
         self.assertTrue(Evaluation.objects.filter(adaptation=first).exists())
         progress = self.client.get(reverse('student_progress', args=[student.pk]))
         self.assertContains(progress, 'Historial de aprendizaje')
-        self.assertContains(progress, 'progress-chart__dot')  # the registered value is drawn
+        self.assertContains(progress, 'progress-chart__dot')
         rec = progress.context['recommendations'][0]
         self.client.post(reverse('student_recommendation_review', args=[student.pk]),
                          {'key': rec['key'], 'decision': 'CONSIDERED'})
@@ -253,16 +242,14 @@ class ScenarioTests(IntegrationBase):
 
     def test_D_privacy_end_to_end(self):
         student = self.register(('ADHD',), name='Ximena Lorena Tapia')
-        # 1-2. A scanned PDF and a photo are refused before anything is saved or sent
         for name, data, kind in (('escaneo.pdf', scanned_pdf_bytes(), 'PDF'), ('foto.jpg', b'\xff\xd8\xff' + b'0' * 40, 'PHOTO')):
             before = OriginalMaterial.objects.count()
             with synchronous() as fake:
                 response = self.client.post(reverse('adapt'), {
                     'students': [str(student.pk)], 'subject': self.language.pk, 'topic': 'El sustantivo',
                     'input_type': kind, 'file': SimpleUploadedFile(name, data)})
-            self.assertEqual(response.status_code, 200)  # the form again, with the reason
+            self.assertEqual(response.status_code, 200)
             self.assertEqual((OriginalMaterial.objects.count(), fake.requests), (before, []))
-        # 3-4. A digital PDF with made-up identifiers: only the cleaned version leaves
         identified = pdf_bytes(['Nombre: Ximena Lorena Tapia', 'Cédula: 0923456781', 'Correo: ximena@correo.com',
                                 'GUÍA: EL SUSTANTIVO', '1. Subraya los sustantivos.', '2. Escribe tres sustantivos.'])
         with synchronous() as fake:
@@ -273,7 +260,6 @@ class ScenarioTests(IntegrationBase):
         self.assertEqual(material.ai_analysis['privacy']['status'], 'DEPURADO')
         for private in ('Ximena', 'Tapia', '0923456781', 'ximena@correo.com'):
             self.assertNotIn(private, fake.everything())
-        # 5-6. Without, and with a revoked, authorization the evaluation stays local
         adaptation = material.adaptations.get()
         with self.settings(AI_EVALUATION_TRANSFER_ENABLED=True), synchronous() as fake:
             consent = StudentConsent.objects.create(student=student, document_version='IA-EVAL', authorized_on=date(2026, 11, 1),
@@ -284,9 +270,8 @@ class ScenarioTests(IntegrationBase):
                 'comprehension': 'YES', 'observation': SECRET})
         self.assertEqual(Evaluation.objects.get(adaptation=adaptation).recommendation_source, 'LOCAL')
         self.assertFalse(any('recommendation' in r['schema']['properties'] for r in fake.requests))
-        self.assertNotIn('cansado', fake.everything())  # 8. the observation never leaves
+        self.assertNotIn('cansado', fake.everything())
         consent.delete()
-        # 7. Another teacher sees nothing of this student
         intruder = Teacher.objects.create_user('otro.integral@maestrosombra.test', None, full_name='Otro',
                                                accepted_terms=True, terms_accepted_at=timezone.now())
         self.client.force_login(intruder)
@@ -297,6 +282,7 @@ class ScenarioTests(IntegrationBase):
         self.assertNotContains(self.client.get(reverse('bank')), adaptation.code)
 
 
+# ------------------------------------------------------------------------------
 class CombinationTests(IntegrationBase):
     def test_the_23_combinations_register_adapt_and_keep_their_schema(self):
         self.assertEqual(len(SUPPORTED), 23)
@@ -308,7 +294,7 @@ class CombinationTests(IntegrationBase):
                 relevance = pedagogical_relevance.analyze(
                     conditions=conditions, profile=PROFILE, subject_code='LEN', subject_name='Lengua y Literatura',
                     topic='El sustantivo', activity_text=NOUNS, exercise_count=5)
-                self.assertEqual({item['condition'] for item in relevance['nee']}, set(conditions))  # none invented
+                self.assertEqual({item['condition'] for item in relevance['nee']}, set(conditions))
                 _r, material, fake = self.adapt_text(student)
                 self.assertEqual(material.status, MaterialStatus.PROCESSED, material.ai_error)
                 adaptation = material.adaptations.get()
@@ -331,10 +317,9 @@ class CombinationTests(IntegrationBase):
         self.assertFalse(Student.objects.filter(teacher=self.teacher).exists())
 
 
+# ------------------------------------------------------------------------------
 @override_settings(GEMINI_API_KEY='clave-de-prueba', AI_EVALUATION_TRANSFER_ENABLED=True)
 class FailureTests(IntegrationBase):
-    """Failures of the provider and of local steps: nothing is lost, the message is clear, recovery works."""
-
     def http_failure(self, error):
         def call(*args, **kwargs):
             raise error
@@ -363,14 +348,13 @@ class FailureTests(IntegrationBase):
                 self.assertEqual((material.status, material.ai_error), (MaterialStatus.ERROR, message))
                 page = self.client.get(reverse('material_detail', args=[material.pk])).content.decode()
                 self.assertIn('No se pudo procesar el material', page)
-                self.assertIn('Reintentar', page)  # what was done is kept; it continues from the failed step
+                self.assertIn('Reintentar', page)
 
     def test_invalid_and_incomplete_answers(self):
         invalid = {'candidates': [{'content': {'parts': [{'text': 'esto no es JSON'}]}}]}
         material = self.adapt_with_call(lambda *a, **k: invalid)
         self.assertEqual(material.status, MaterialStatus.ERROR)
         self.assertIn('no devolvió una respuesta válida', material.ai_error)
-        # A JSON answer without the fields the worksheet needs
         fake = FakeGemini()
 
         def incomplete(system, parts, schema):
@@ -425,7 +409,7 @@ class FailureTests(IntegrationBase):
             services.process_lesson(lesson.pk, requests, {}, check_topic=False)
         lesson.refresh_from_db()
         self.assertEqual(lesson.status, MaterialStatus.ERROR)
-        self.assertEqual(lesson.adaptations.count(), 1)  # the first student's class is kept
+        self.assertEqual(lesson.adaptations.count(), 1)
         with mock.patch.object(ai, 'generate_json', flaky):
             services.process_lesson(lesson.pk, requests, {}, check_topic=False, resume=True)
         lesson.refresh_from_db()

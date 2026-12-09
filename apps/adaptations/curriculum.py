@@ -1,13 +1,3 @@
-"""
-Subject and grade of the Ecuadorian curriculum (EGB) applied to the adaptation.
-
-- The grade is grouped into its subnivel (MINEDUC-ME-2016-00020-A): Preparatoria (1.º, integrated
-  curriculum by learning areas), Elemental (2.º-4.º), Media (5.º-7.º) and Superior (8.º-10.º).
-- Each subject adds its own UDL strategies to the prompt, and each subnivel the reading level expected.
-- The analysis tells which subject and subnivel the worksheet really belongs to, so the teacher is warned
-  when it does not match what was registered or the student's grade.
-The rule texts are in Spanish because the model writes the worksheet in Spanish.
-"""
 from apps.core.choices import Grade
 
 SUBNIVELS = {
@@ -26,7 +16,8 @@ GRADE_SUBNIVEL = {
     Grade.EGB_8: 'SUPERIOR', Grade.EGB_9: 'SUPERIOR', Grade.EGB_10: 'SUPERIOR',
 }
 
-# Subject codes of the catalog (cat_subject); a subject added later simply gets no extra rules
+
+# ------------------------------------------------------------------------------
 SUBJECT_RULES = {
     'MAT': [
         'Sigue la secuencia concreto → gráfico → abstracto: primero objetos o dibujos que se pueden contar, '
@@ -61,8 +52,8 @@ SUBJECT_RULES = {
     ],
 }
 
-# How each subject shows a solved model, keeps the answers hidden and checks what was learned (worksheet only).
-# OTRA (or a subject added later) gets DEFAULT_WORKSHEET_RULES.
+
+# ------------------------------------------------------------------------------
 WORKSHEET_RULES = {
     'MAT': [
         'Modelo resuelto: la operación o el problema paso a paso, con los mismos tipos de números de la guía (por '
@@ -114,8 +105,8 @@ DEFAULT_WORKSHEET_RULES = [
 ]
 
 
+# ------------------------------------------------------------------------------
 def worksheet_rules(subject_code):
-    """Prompt lines with the subject's way of modelling, hiding answers and checking learning."""
     rules = WORKSHEET_RULES.get(subject_code, DEFAULT_WORKSHEET_RULES)
     return 'Cómo se trabaja esta materia en la ficha:\n' + '\n'.join(f'- {rule}' for rule in rules)
 
@@ -132,12 +123,12 @@ LEVEL_RULES = {
 }
 
 
+# ------------------------------------------------------------------------------
 def subnivel_of(grade):
     return GRADE_SUBNIVEL.get(grade)
 
 
 def subject_and_level_rules(subject_code, grade):
-    """Extra prompt lines for the subject and the student's subnivel."""
     lines = []
     if subject_code in SUBJECT_RULES:
         lines.append('Estrategias para esta materia:')
@@ -149,7 +140,6 @@ def subject_and_level_rules(subject_code, grade):
 
 
 def level_gap(analysis, grade):
-    """Subnivels between the worksheet and the student (+ the worksheet is harder), or None if unknown."""
     detected, student = analysis.get('detected_level'), subnivel_of(grade)
     if detected not in LEVEL_ORDER or student not in LEVEL_ORDER:
         return None
@@ -157,7 +147,6 @@ def level_gap(analysis, grade):
 
 
 def level_note(analysis, grade):
-    """Instruction for the AI when the worksheet was written for another subnivel."""
     gap = level_gap(analysis, grade)
     if gap and gap > 0:
         return ('La guía está pensada para un subnivel superior al del estudiante: conserva el tema pero trabaja '
@@ -169,7 +158,6 @@ def level_note(analysis, grade):
 
 
 def curriculum_warnings(material, students):
-    """Notices for the teacher when the worksheet does not match its subject or the students' grade."""
     analysis = material.ai_analysis or {}
     warnings = []
     detected = analysis.get('detected_subject')

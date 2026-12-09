@@ -1,7 +1,3 @@
-"""
-Task 3.1: the individual consent of the legal representative, per treatment, and its use as the gate for sending
-the pedagogical profile (categories only) to the AI. Made-up students; Gemini simulated.
-"""
 from datetime import date
 from importlib import import_module
 from unittest import mock
@@ -26,6 +22,7 @@ BARRIERS = 'Le cuesta mantener la atención en actividades largas.'
 SUPPORTS = 'Pausas programadas e instrucciones breves.'
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class IndividualConsentTests(TestCase):
     @classmethod
@@ -50,14 +47,14 @@ class IndividualConsentTests(TestCase):
     def test_12_student_with_an_authorization_in_force(self):
         self.consent([Treatment.INTERNAL, Treatment.AI_ADAPTATION, Treatment.AI_PROFILE])
         self.assertTrue(consent_allows(self.student, Treatment.AI_PROFILE))
-        self.assertFalse(ai_profile_allowed(self.student))  # the system setting is off by default
+        self.assertFalse(ai_profile_allowed(self.student))
         with self.settings(AI_PROFILE_TRANSFER_ENABLED=True):
             self.assertTrue(ai_profile_allowed(self.student))
         other = Student(teacher=self.teacher, name='Otro Estudiante', birth_date=date(2016, 3, 1), grade='EGB_5',
                         conditions=['ADHD'], diagnosis_source='IN_EVALUATION')
         other.save()
         with self.settings(AI_PROFILE_TRANSFER_ENABLED=True):
-            self.assertFalse(ai_profile_allowed(other))  # one student's consent never covers another
+            self.assertFalse(ai_profile_allowed(other))
 
     @override_settings(AI_PROFILE_TRANSFER_ENABLED=True)
     def test_13_revoked_authorization(self):
@@ -91,12 +88,12 @@ class IndividualConsentTests(TestCase):
         before = Student.objects.filter(pk=self.student.pk).values().get()
         migration = import_module('apps.students.migrations.0012_existing_consents')
         migration.keep_existing_consents(django_apps, None)
-        migration.keep_existing_consents(django_apps, None)  # running it again creates nothing new
+        migration.keep_existing_consents(django_apps, None)
         consents = list(StudentConsent.objects.filter(student=self.student))
         self.assertEqual(len(consents), 1)
-        self.assertEqual(consents[0].treatments, ['INTERNAL', 'AI_ADAPTATION'])  # never widened to the profile
+        self.assertEqual(consents[0].treatments, ['INTERNAL', 'AI_ADAPTATION'])
         self.assertEqual(consents[0].signed_file, self.student.consent_file)
-        self.assertEqual(Student.objects.filter(pk=self.student.pk).values().get(), before)  # the student is untouched
+        self.assertEqual(Student.objects.filter(pk=self.student.pk).values().get(), before)
 
     def test_register_an_authorization_from_the_record(self):
         self.client.force_login(self.teacher)
@@ -106,10 +103,10 @@ class IndividualConsentTests(TestCase):
             'signed_document': SimpleUploadedFile('firma.jpg', b'\xff\xd8\xff' + b'0' * 50, content_type='image/jpeg')})
         self.assertRedirects(response, reverse('student_edit', args=[self.student.pk]))
         consent = StudentConsent.objects.get(student=self.student)
-        self.assertTrue(consent.signed_file.endswith('.bin'))  # stored encrypted, the original name is not kept
+        self.assertTrue(consent.signed_file.endswith('.bin'))
         page = self.client.get(reverse('student_edit', args=[self.student.pk])).content.decode()
         self.assertIn('IA-PERFIL-2027-v1', page)
-        self.assertIn('deshabilitado en el sistema', page)  # registered, but the setting is still off
+        self.assertIn('deshabilitado en el sistema', page)
         from django.core.files.storage import default_storage
         default_storage.delete(consent.signed_file)
 

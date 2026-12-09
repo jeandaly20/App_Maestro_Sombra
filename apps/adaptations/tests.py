@@ -1,7 +1,3 @@
-"""
-Task 3: the pedagogical relevance engine and its connection to the worksheet and class adaptations.
-Gemini is simulated (no external calls); made-up students and texts only.
-"""
 import copy
 import json
 from datetime import date
@@ -34,6 +30,7 @@ SUPPORTED = [list(c) for size in range(1, 7) for c in combinations(ALL, size)
              and not set(INTELLECTUAL_DISABILITY) <= set(c)]
 
 
+# ------------------------------------------------------------------------------
 def run(conditions, profile=None, subject='LEN', text=NOUNS, **extra):
     names = {'LEN': 'Lengua y Literatura', 'MAT': 'Matemática', 'CIE': 'Ciencias Naturales'}
     options = {'exercise_count': 5}
@@ -46,6 +43,7 @@ def by_condition(result):
     return {item['condition']: item['applies'] for item in result['nee']}
 
 
+# ------------------------------------------------------------------------------
 class RelevanceEngineTests(TestCase):
     def test_01_complete_profile(self):
         result = run(['DYSCALCULIA', 'ADHD'], PROFILE)
@@ -122,6 +120,7 @@ class RelevanceEngineTests(TestCase):
         self.assertNotIn('ai_prompt', saved)
 
 
+# ------------------------------------------------------------------------------
 def worksheet_answer(schema):
     content = {'title': 'Ficha', 'summary': 's', 'intro': 'Esta ficha tiene 5 pasos.', 'learning_goal': 'Vas a aprender.',
                'concepts': [], 'check_questions': [], 'udl_principle': 'p', 'udl_justification': 'j',
@@ -148,9 +147,8 @@ def lesson_answer(schema):
     return content
 
 
+# ------------------------------------------------------------------------------
 class FakeGemini:
-    """Records every request (system + parts + schema) and answers like Gemini would."""
-
     def __init__(self):
         self.requests = []
 
@@ -173,6 +171,7 @@ class FakeGemini:
         return ' '.join(request['text'] for request in self.requests)
 
 
+# ------------------------------------------------------------------------------
 class AdaptationIntegrationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -229,7 +228,7 @@ class AdaptationIntegrationTests(TestCase):
         before = (copy.deepcopy(ai.ADAPTATION_SCHEMA), copy.deepcopy(ai.LESSON_ADAPTATION_SCHEMA))
         extended = ai.with_justification(ai.LESSON_ADAPTATION_SCHEMA)
         self.assertIn('pedagogical_justification', extended['required'])
-        self.assertEqual((ai.ADAPTATION_SCHEMA, ai.LESSON_ADAPTATION_SCHEMA), before)  # the base schemas never change
+        self.assertEqual((ai.ADAPTATION_SCHEMA, ai.LESSON_ADAPTATION_SCHEMA), before)
         material, _ = self.adapt_material()
         adaptation = material.adaptations.get()
         self.client.force_login(self.teacher)
@@ -237,7 +236,7 @@ class AdaptationIntegrationTests(TestCase):
         self.assertContains(page, 'Pertinencia pedagógica y comprobaciones')
         adaptation.content = {key: value for key, value in adaptation.content.items()
                               if key not in ('relevance', 'review_checks', 'pedagogical_justification')}
-        adaptation.save()  # an adaptation made before this task still opens
+        adaptation.save()
         self.assertEqual(self.client.get(f'/adaptar/material/{material.pk}/?a={adaptation.pk}').status_code, 200)
 
     def test_13_invalid_answers_are_rejected_or_flagged(self):
@@ -267,7 +266,7 @@ class AdaptationIntegrationTests(TestCase):
         self.assertTrue(any('nombre del estudiante' in p for p in named))
 
     def test_15_the_profile_is_not_sent_without_authorization(self):
-        self.assertFalse(ai_profile_allowed(self.student))  # no individual authorization covering it
+        self.assertFalse(ai_profile_allowed(self.student))
         material, fake = self.adapt_material()
         everything = fake.everything()
         for private in (STRENGTHS, BARRIERS, SUPPORTS, 'pausas programadas'):

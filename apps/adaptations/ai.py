@@ -1,18 +1,3 @@
-"""
-Google Gemini client (REST API) and the three prompts of the system:
-
-1. analyze_material: reads the worksheet ONCE (page images and/or text) with the multimodal
-   model and returns its text, a description and location of every figure and the barriers detected.
-2. adapt_worksheet: restructures that content for one student, following the UDL rules of
-   udl_rules.py for all their SEN conditions. It only receives text, never the original file again.
-3. recommend_next_steps: reads the teacher's classroom evaluation and advises how to adjust
-   the next adaptation.
-4. analyze_lesson / adapt_lesson ("Adaptar clase"): read one session of the teacher's class plan
-   (plus the teacher guide pages, if any) once, then adapt the whole class for each student.
-
-Privacy (LOPDP): the model never receives the student's name, notes or birth date;
-only the grade, the conditions and the UDL adjustments.
-"""
 import copy
 import json
 import logging
@@ -37,19 +22,17 @@ API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:gener
 RETRYABLE_STATUS = {429, 500, 503}
 
 
+# ------------------------------------------------------------------------------
 class AIError(Exception):
-    """Any problem talking to Gemini or reading its answer. The message is shown to the teacher."""
+    pass
 
 
-# ---------- JSON schemas the model must follow ----------
-
+# ------------------------------------------------------------------------------
 ANALYSIS_SCHEMA = {
     'type': 'OBJECT',
     'properties': {
         'readable': {'type': 'BOOLEAN'},
         'problem': {'type': 'STRING'},
-        # The answers already solved on the photo (by hand, marked, underlined...): kept apart so they never
-        # reach the worksheet. An activity the teacher wrote by hand (a notebook) is NOT here: it is the content.
         'handwritten': {'type': 'ARRAY', 'items': {'type': 'STRING'}},
         'source_kind': {'type': 'STRING', 'enum': ['IMPRESA', 'ESCRITA_A_MANO', 'MIXTA']},
         'extracted_text': {'type': 'STRING'},
@@ -66,15 +49,11 @@ ANALYSIS_SCHEMA = {
         'detected_barriers': {'type': 'ARRAY', 'items': {'type': 'STRING'}},
         'cognitive_load': {'type': 'STRING', 'enum': ['BAJA', 'MEDIA', 'ALTA']},
         'summary': {'type': 'STRING'},
-        # The worksheet's own title (the teacher no longer types it)
         'title': {'type': 'STRING'},
-        # "Adaptar material": whether the worksheet works the topic the teacher wrote
         'matches_topic': {'type': 'BOOLEAN'},
         'topic_mismatch': {'type': 'STRING'},
-        # What the worksheet really is, to stop if it does not match the registered subject, and warn about the grade
         'detected_subject': {'type': 'STRING', 'enum': ['MAT', 'LEN', 'CIE', 'SOC', 'ING', 'ART', 'OTRA']},
         'detected_level': {'type': 'STRING', 'enum': ['PREPARATORIA', 'ELEMENTAL', 'MEDIA', 'SUPERIOR', 'BACHILLERATO']},
-        # "Adaptar clase" only: whether the pages belong to the chosen session of the class plan
         'matches_lesson': {'type': 'BOOLEAN'},
         'lesson_mismatch': {'type': 'STRING'},
     },
@@ -167,14 +146,14 @@ ADAPTATION_SCHEMA = {
         'closing_message': {'type': 'STRING'},
         'udl_principle': {'type': 'STRING'},
         'udl_justification': {'type': 'STRING'},
-        # For the teacher (never in the student's worksheet): how each exercise of the original was corrected
         'exercise_adaptations': {'type': 'ARRAY', 'items': EXERCISE_ADAPTATION_SCHEMA},
     },
     'required': ['title', 'summary', 'intro', 'learning_goal', 'concepts', 'steps', 'check_questions',
                  'udl_principle', 'udl_justification', 'exercise_adaptations'],
 }
 
-# The pedagogical justification the teacher reviews (asked only when the relevance engine is used)
+
+# ------------------------------------------------------------------------------
 JUSTIFICATION_SCHEMA = {
     'type': 'ARRAY',
     'items': {
@@ -232,8 +211,8 @@ ADAPTATION_SYSTEM = (
     'al estudiante de "tú". La adaptación será revisada por el docente.'
 )
 
-# The same for every subject and condition; the subject (curriculum.worksheet_rules) and the student's
-# conditions (udl_rules + nee_modules) add their own parts
+
+# ------------------------------------------------------------------------------
 PEDAGOGY_RULES = (
     'Las respuestas que ya estaban resueltas en la foto (la lista "Respuestas ya escritas") son de otro '
     'estudiante: nunca las uses, menciones ni des como pista; la actividad empieza en blanco.\n'
@@ -278,7 +257,8 @@ IMAGE_RULES = (
     'de la actividad); si ninguno sirve, usa NONE. Máximo 5 pasos con "visual", y nunca uno que contradiga la guía.'
 )
 
-# Only for Mathematics: the drawings the system can make are all of numbers
+
+# ------------------------------------------------------------------------------
 MATH_VISUALS = (
     'Dibujos de números (solo con datos de la guía): FRACTION_CIRCLE o FRACTION_BAR (parts, shaded y crossed para '
     'lo que se quita o se comparte), NUMBER_LINE (start, end y marks), COUNT (count y crossed) o MULTIPLICATION_GRID '
@@ -290,6 +270,7 @@ MATH_VISUALS = (
 NON_MATH_VISUALS = {'SEQUENCE', 'NONE'}
 
 
+# ------------------------------------------------------------------------------
 def image_rules(subject_code):
     return IMAGE_RULES + ('\n' + MATH_VISUALS if subject_code == 'MAT' else '')
 
@@ -304,8 +285,6 @@ def _call(model, system, parts, schema, timeout):
             'temperature': 0.3,
         },
     }
-    # The model name comes from .env: quoted, so it can only be a model of Google's API over HTTPS (never another
-    # path, host or scheme such as file://)
     url = API_URL.format(model=urllib.parse.quote(model, safe='.-_'))
     if not url.startswith('https://generativelanguage.googleapis.com/'):
         raise AIError('La dirección de la IA no es válida. Revisa GEMINI_MODEL en el archivo .env.')
@@ -314,13 +293,11 @@ def _call(model, system, parts, schema, timeout):
         data=json.dumps(body).encode('utf-8'),
         headers={'Content-Type': 'application/json', 'x-goog-api-key': settings.GEMINI_API_KEY},
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310 - fixed https host, checked above
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
         return json.load(response)
 
 
-# Google overloads one model at a time (503), and its spikes often last seconds: each model gets a second try
-# after a short wait, and then the next model of the chain, which has its own capacity. A model that does not
-# answer in time is skipped for a minute, so the next calls of the same job do not wait for it again.
+# ------------------------------------------------------------------------------
 RETRY_WAIT_SECONDS = 3
 PAUSE_SECONDS = 60
 _paused_until = {}
@@ -332,23 +309,18 @@ QUOTA = ('Se alcanzó el límite de uso de la IA de Google (cuota de Gemini). Es
 NO_CONNECTION = 'No hay conexión con la IA de Google. Revisa la conexión a internet y vuelve a intentarlo.'
 
 
+# ------------------------------------------------------------------------------
 def _is_timeout(error):
     return isinstance(error, TimeoutError) or isinstance(getattr(error, 'reason', None), TimeoutError)
 
 
 def model_chain():
-    """The main model and then its fallbacks, without repeats; the ones that just timed out go last."""
     chain = list(dict.fromkeys([settings.GEMINI_MODEL, *settings.GEMINI_FALLBACK_MODELS]))
     now = time.monotonic()
     return sorted(chain, key=lambda model: _paused_until.get(model, 0) > now)
 
 
 def timeout_for(parts, last_model=False):
-    """
-    Seconds one model may take for this call: the base limit plus a few seconds for every page image beyond the
-    first, up to the maximum. The last model of the chain always gets the maximum, so a call that really needs
-    long (many pages, a whole week) is never cut by every model in turn.
-    """
     if last_model:
         return settings.GEMINI_MAX_TIMEOUT_SECONDS
     images = sum(1 for part in parts if 'inlineData' in part)
@@ -357,11 +329,6 @@ def timeout_for(parts, last_model=False):
 
 
 def generate_json(system, parts, schema):
-    """
-    Calls Gemini and returns (data, model_version). Each model of the chain gets two tries (the last one, one),
-    so an overloaded model is replaced by the next one in seconds. The teacher's message says what really
-    happened: Google overloaded, quota used up or no internet.
-    """
     if not settings.GEMINI_API_KEY:
         raise AIError('Falta configurar la clave de la API de Gemini (GEMINI_API_KEY en el archivo .env).')
     last_error = None
@@ -376,7 +343,6 @@ def generate_json(system, parts, schema):
             try:
                 answer = _call(model, system, parts, schema, timeout_for(parts, last_model=last))
                 candidate = answer['candidates'][0]
-                # The answer may come split in several parts (and "thought" parts carry no answer)
                 text = ''.join(p.get('text', '') for p in candidate.get('content', {}).get('parts', [])
                                if not p.get('thought'))
                 if not text:
@@ -389,19 +355,17 @@ def generate_json(system, parts, schema):
                 statuses.append(error.code)
                 logger.warning('Gemini HTTP %s with model %s (attempt %s)', error.code, model, attempt + 1)
                 if error.code == 404:
-                    break  # this model is not offered to this key (retired or renamed): try the next one
+                    break
                 if error.code not in RETRYABLE_STATUS:
                     raise AIError('La IA rechazó la solicitud. Revisa la clave de Gemini o el archivo enviado.') from error
             except (urllib.error.URLError, TimeoutError) as error:
                 last_error = error
                 statuses.append('timeout' if _is_timeout(error) else 'offline')
                 logger.warning('Gemini connection error with model %s: %s', model, error)
-                break  # no answer in time (or no internet): retrying the same model would only add waiting
+                break
             except (KeyError, IndexError, json.JSONDecodeError) as error:
                 last_error = error
                 logger.warning('Gemini returned an unexpected answer with model %s: %s', model, repr(error)[:200])
-        # This model failed (overloaded, too slow or retired): for a minute the next calls of the same class or
-        # worksheet try the other models first instead of losing seconds on it again
         if statuses and statuses[-1] != 'offline':
             _paused_until[model] = time.monotonic() + PAUSE_SECONDS
     if statuses and all(status == 'offline' for status in statuses):
@@ -419,17 +383,13 @@ def generate_json(system, parts, schema):
 
 
 TOPIC_MISMATCH = 'Las páginas no corresponden a la clase elegida'
-TOPIC_TEXT_LIMIT = 9000  # characters of the plan the topic check reads: a whole week (several sessions) fits
+TOPIC_TEXT_LIMIT = 9000
 MATERIAL_MISMATCH = 'El material no coincide con lo que escribiste'
 PRIVACY_BLOCK = 'El material no se envió a la IA por privacidad'
 
 
+# ------------------------------------------------------------------------------
 def topic_note(session_text, images, ok_field, why_field):
-    """
-    Asks the model to check that some images (the book pages, the guide) belong to the chosen session or week.
-    The whole plan is sent (up to TOPIC_TEXT_LIMIT): a week has several sessions, and pages of the last one must
-    not be taken for another topic because only the first one was read.
-    """
     return (
         f'Esta es la clase (o la semana de clases) de la planificación que el docente eligió:\n'
         f'{session_text[:TOPIC_TEXT_LIMIT]}\n'
@@ -446,11 +406,6 @@ def topic_note(session_text, images, ok_field, why_field):
 
 
 def analyze_material(*, text='', image_parts=(), subject, topic, session_text='', check_topic=False):
-    """
-    Reads the worksheet once: its page images (photo, PDF pages, Word pictures) and/or its text.
-    With session_text ("Adaptar clase") it also checks that the pages belong to that session; with check_topic
-    ("Adaptar material") that the worksheet works the topic the teacher wrote.
-    """
     prompt = (
         f'Materia: {subject}. Tema: {topic}.\n'
         'Analiza esta guía escolar: extrae su contenido, describe y ubica cada figura, y señala las barreras '
@@ -484,7 +439,6 @@ def analyze_material(*, text='', image_parts=(), subject, topic, session_text=''
 
 
 def with_justification(schema):
-    """The answer schema plus the pedagogical justification the teacher reviews (a copy: the base stays as is)."""
     schema = copy.deepcopy(schema)
     schema['properties']['pedagogical_justification'] = JUSTIFICATION_SCHEMA
     schema['required'] = [*schema['required'], 'pedagogical_justification']
@@ -493,18 +447,8 @@ def with_justification(schema):
 
 def adapt_worksheet(*, analysis, subject, topic, grade, conditions, adjustments, simplify=False, feedback='',
                     subject_code=None, relevance=None):
-    """
-    Restructures the analyzed worksheet for ONE student and all their conditions. No personal data.
-    The answer must carry the fields of each condition (nee_modules); if the checks in code find something
-    missing (a step without its keyword, sentences too long for the student...), the AI is asked once to
-    correct exactly that. What is still missing is kept in "nee_check" for the teacher's review.
-    `relevance` (pedagogical_relevance.analyze) adds only its authorized part (`ai_prompt`: NEE x subject x
-    activity, no profile) and asks for the pedagogical justification; without it the behaviour is the previous one.
-    """
     figures = analysis.get('figures', [])
     figure_lines = '\n'.join(f'Figura {n}: {f["description"]}' for n, f in enumerate(figures, start=1))
-    # What was already solved on the photo: the AI is told not to use it, and the code drops any step that
-    # still carries one of those numbers (normalize_adaptation)
     solved = [item for item in (analysis.get('handwritten') or []) if str(item).strip()]
     forbidden = handwritten_numbers(analysis)
     expected_exercises = nee_modules.exercise_count(analysis.get('extracted_text', ''))
@@ -537,7 +481,6 @@ def adapt_worksheet(*, analysis, subject, topic, grade, conditions, adjustments,
         prompt.append(f'Resultado de la versión anterior en el aula: {feedback}')
     if relevance:
         prompt.append(relevance['ai_prompt'])
-    # Last on purpose: the model follows the final instruction most reliably
     prompt.append(SPELLING_RULE)
     text = '\n\n'.join(part for part in prompt if part)
     schema = nee_modules.schema_for(ADAPTATION_SCHEMA, conditions)
@@ -554,7 +497,6 @@ def adapt_worksheet(*, analysis, subject, topic, grade, conditions, adjustments,
     content, model, missing = ask()
     if missing:
         logger.info('Worksheet misses its condition rules, asking once to correct: %s', missing)
-        # The spelling rule goes last again: a correction must not cost the accents
         correction = ('\n\nTu respuesta anterior no cumplió estas reglas obligatorias de las condiciones del '
                       'estudiante. Devuelve la guía completa otra vez, corrigiendo exactamente esto:\n'
                       + '\n'.join(f'- {item}' for item in missing) + '\n\n' + SPELLING_RULE)
@@ -563,7 +505,6 @@ def adapt_worksheet(*, analysis, subject, topic, grade, conditions, adjustments,
             if len(second_missing) <= len(missing):
                 content, model, missing = second, second_model, second_missing
         except AIError:
-            # Google overloaded right then: the first version is kept, with its notes for the teacher
             logger.warning('The correction call failed; the first version of the worksheet is kept')
     content['nee_check'] = {'passed': not missing, 'problems': missing}
     content['total_minutes'] = nee_modules.total_minutes(content)
@@ -590,8 +531,8 @@ RECOMMENDATION_SYSTEM = (
 )
 
 
+# ------------------------------------------------------------------------------
 def recommend_next_steps(*, subject, topic, grade, conditions, adjustments, summary, evaluation):
-    """Pedagogical advice from the teacher's classroom evaluation. Receives no personal data."""
     prompt = '\n'.join([
         f'Materia: {subject}. Tema: {topic}. Grado: {Grade(grade).label}. Condiciones: {conditions_label(conditions)}.',
         'Ajustes DUA aplicados: ' + (', '.join(adjustments) or 'ninguno'),
@@ -694,9 +635,9 @@ WEEK_NOTE = (
 )
 
 
+# ------------------------------------------------------------------------------
 def analyze_lesson(*, session_text, guide_parts=(), book_summary='', subject, grade, check_guide=False,
                    whole_week=False):
-    """Reads one session (or a whole week) of the class plan and the teacher guide pages once. No personal data."""
     prompt = '\n\n'.join(part for part in [
         f'Materia: {subject}. Grado de los estudiantes: {Grade(grade).label}.',
         WEEK_NOTE if whole_week else '',
@@ -713,17 +654,12 @@ def analyze_lesson(*, session_text, guide_parts=(), book_summary='', subject, gr
 
 
 def worksheet_changes(content):
-    """The corrections made in the student's worksheet, in one line each, for the class adaptation."""
     return '\n'.join(f'- {item.get("exercise", "")}: {item.get("adaptation", "")} Apoyo: {item.get("teacher_support", "")}'
                      for item in (content or {}).get('exercise_adaptations') or [] if item.get('adaptation'))
 
 
 def adapt_lesson(*, lesson, book_summary, subject, subject_code, grade, conditions, adjustments, chosen_grade='',
                  whole_week=False, relevance=None, worksheet=None):
-    """
-    Adapts the whole class (or week) for ONE student and all their conditions. Receives no personal data.
-    With `relevance`, adds its authorized part (no profile) and asks for the pedagogical justification.
-    """
     moments = '\n'.join(f'- {m.get("name", "")} ({m.get("duration", "")}): {m.get("activities", "")}'
                          for m in lesson.get('moments', []))
     prompt = [
@@ -765,7 +701,8 @@ SPELLING_RULE = (
     'Revisa todos los campos antes de responder.'
 )
 
-# "Paso 1:", "Paso a:", "a)", "1." and their combinations ("Paso 1: Paso a: …")
+
+# ------------------------------------------------------------------------------
 STEP_PREFIX = re.compile(r'^\s*(?:(?:paso\s*(?:\d+|[a-z])\b|\d+|[a-z])\s*[:.)\-–]\s*)+', re.IGNORECASE)
 ANSWER_LIKE = re.compile(r'^[\d\s.,×x+=\-]+$')
 TWO_DIGIT_PRODUCT = re.compile(r'\b(\d{2})\s*(?:×|x|por|multiplicado por)\s*(\d{2})\b', re.IGNORECASE)
@@ -774,23 +711,18 @@ TWO_DIGIT_PRODUCT = re.compile(r'\b(\d{2})\s*(?:×|x|por|multiplicado por)\s*(\d
 NUMBER = re.compile(r'\d+')
 
 
+# ------------------------------------------------------------------------------
 def _numbers(text):
-    # "2 025" and "2025" are the same number
     return set(NUMBER.findall(re.sub(r'\b(\d{1,3})[ .](\d{3})\b', r'\1\2', str(text))))
 
 
 def handwritten_numbers(analysis):
-    """
-    Numbers another student wrote on the photo (usually the answers), minus the printed ones
-    ("Calcula 55 × 55", "20 + 25 = 45"), which the student may have copied by hand.
-    """
     printed = _numbers(analysis.get('extracted_text', ''))
     found = _numbers(' '.join(analysis.get('handwritten') or []))
     return {n for n in found if len(n) >= 2} - printed
 
 
 def _step_title(step):
-    """Title without "Paso N"; if nothing is left, the first words of the instruction."""
     title = STEP_PREFIX.sub('', step.get('title', '')).strip()
     if title:
         return title
@@ -799,13 +731,8 @@ def _step_title(step):
 MAX_DRAWN_VISUALS = 6
 
 
+# ------------------------------------------------------------------------------
 def normalize_adaptation(content, figure_count=0, forbidden=(), subject_code=None):
-    """
-    Cleans the model's answer: the templates number the steps themselves (drop "Paso 1:"), a keyword
-    is never the answer, figure numbers must exist (each figure used once) and drawn visuals are
-    validated. A drawn multiplication grid replaces a photo of the same grid: it is always complete.
-    Steps and questions built on what another student wrote by hand (forbidden) are dropped.
-    """
     def reveals(*texts):
         return bool(forbidden) and bool(_numbers(' '.join(str(t) for t in texts)) & set(forbidden))
 
@@ -823,14 +750,13 @@ def normalize_adaptation(content, figure_count=0, forbidden=(), subject_code=Non
             item['title'] = _step_title(item)
             item.setdefault('options', [])
             if ANSWER_LIKE.match(str(item.get('keyword', '')).strip() or 'x'):
-                item['keyword'] = ''  # a number or an operation would give the answer away
+                item['keyword'] = ''
         visual = visuals.clean_visual(item.get('visual')) if drawn < MAX_DRAWN_VISUALS else None
         if visual and subject_code != 'MAT' and visual['type'] not in NON_MATH_VISUALS:
-            visual = None  # a drawing of numbers does not belong in a reading, science or arts worksheet
+            visual = None
         if visual and visual['type'] == 'MULTIPLICATION_GRID':
             if 'instruction' in item:
-                visual['show_products'] = False  # a practice grid is for the student to fill in, never solved
-            # The grid shows the same product the text asks for (concept: its example; step: its instruction)
+                visual['show_products'] = False
             if product := TWO_DIGIT_PRODUCT.search(str(item.get('instruction', item.get('example', '')))):
                 visual['a'], visual['b'] = int(product[1]), int(product[2])
             if {str(visual['a']), str(visual['b'])} & set(forbidden):

@@ -1,12 +1,3 @@
-"""
-UDL (DUA) adaptation rules per SEN condition.
-
-These rules turn the UDL guidelines (CAST, 2024) and easy-to-read practice into
-explicit instructions that the AI must follow for every worksheet. They are sent
-to the model as text; visual format (fonts, spacing, colors) is NOT left to the
-model: the system templates apply it (see templates/adaptations/).
-The rule texts are in Spanish because the model must write the worksheet in Spanish.
-"""
 from apps.core.choices import Condition, UdlAdjustment
 
 from .curriculum import subject_and_level_rules
@@ -69,7 +60,7 @@ ADJUSTMENT_RULES = {
 }
 
 
-# Always sent, whatever the condition: they protect the content of the original worksheet
+# ------------------------------------------------------------------------------
 GENERAL_RULES = [
     'Mantén el tema, el tipo de actividad y el objetivo de la guía original. Nunca cambies hechos, conceptos, '
     'personajes ni la información de una lectura.',
@@ -81,7 +72,8 @@ GENERAL_RULES = [
     'Aplica una regla solo si corresponde al contenido; si una regla no tiene sentido para esta guía, ignórala.',
 ]
 
-# Mathematics: how each condition corrects the exercises themselves (what an expert teacher would change)
+
+# ------------------------------------------------------------------------------
 MATH_CONDITION_RULES = {
     Condition.DYSCALCULIA: [
         'Calculadora: si la guía la usa, da una regla visual para leer la pantalla (por ejemplo "Si en la pantalla '
@@ -122,17 +114,13 @@ MATH_CONDITION_RULES = {
 }
 
 
-# When a student has several conditions their rules are applied together; if two of them pull in
-# opposite directions, the one that protects the student more wins
+# ------------------------------------------------------------------------------
 PROTECTIVE_ORDER = [Condition.ID_MODERATE, Condition.ID_MILD, Condition.ASD, Condition.ADHD,
                     Condition.DYSCALCULIA, Condition.DYSLEXIA]
 
 
+# ------------------------------------------------------------------------------
 def rules_for(conditions, adjustments, subject_code=None, grade=None):
-    """
-    Plain-text rules for all the student's conditions (one list, or a single one), the UDL adjustments
-    the teacher chose, the subject and the grade.
-    """
     conditions = [conditions] if isinstance(conditions, str) else list(conditions)
     conditions.sort(key=PROTECTIVE_ORDER.index)
     lines = ['Reglas generales (siempre):'] + [f'- {rule}' for rule in GENERAL_RULES]

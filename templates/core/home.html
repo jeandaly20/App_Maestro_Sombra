@@ -6,7 +6,6 @@
 
 {% block back %}{% endblock %}
 {% block content %}
-{# ---------- Welcome ---------- #}
 <section class="hero" aria-labelledby="hero-title" style="--hero-art: url('{% static 'img/panel-escritorio.webp' %}')">
     <div class="hero__body">
         <p class="badge-line"><span class="icon" aria-hidden="true">school</span>Enfoque DUA integrado</p>
@@ -25,7 +24,6 @@
     </div>
 </section>
 
-{# ---------- Metrics ---------- #}
 <section class="metrics" aria-label="Resumen de tu trabajo">
     <article class="card metric metric--students">
         <span class="metric__icon metric__icon--primary"><span class="icon" aria-hidden="true">groups</span></span>
@@ -55,7 +53,6 @@
     </article>
 </section>
 
-{# ---------- The group: every student's line in one chart ---------- #}
 <section class="card group-overview" aria-labelledby="group-title">
     <div class="group-overview__header">
         <div>
@@ -81,7 +78,6 @@
     {% endwith %}
 </section>
 
-{# ---------- Recent activity ---------- #}
 <section class="card activity" aria-labelledby="activity-title">
     <header class="activity__header">
         <h2 id="activity-title"><span class="icon" aria-hidden="true">pending_actions</span>Actividad reciente</h2>

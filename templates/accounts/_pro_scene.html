@@ -1,6 +1,4 @@
-{% load static %}{% comment %}A teacher's desk behind the sign-in and register screens (decorative). The canvas keeps the picture's proportions, so the breeze
-in the window stays exactly on its place at any screen size (the names on the books are painted in the
-picture itself). Usage: {% include "accounts/_pro_scene.html" %}{% endcomment %}
+{% load static %}
 <div class="pro-scene" aria-hidden="true">
     <div class="pro-scene__canvas" style="--scene: url('{% static 'img/login/fondo-docente.webp' %}')">
         <div class="pro-window" style="--glass: url('{% static 'img/login/ventana-mascara.png' %}')">

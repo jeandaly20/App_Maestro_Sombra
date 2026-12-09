@@ -1,4 +1,3 @@
-"""The drawings of numbers the worksheet can carry (Mathematics): only safe values, and every kind renders."""
 import io
 
 from django.test import SimpleTestCase
@@ -17,6 +16,7 @@ SPECS = [
 ]
 
 
+# ------------------------------------------------------------------------------
 class VisualTests(SimpleTestCase):
     def test_every_kind_of_drawing_renders_a_png(self):
         for spec in SPECS:
@@ -35,7 +35,6 @@ class VisualTests(SimpleTestCase):
                          [-5, 15])
 
     def test_a_number_that_cannot_be_drawn_leaves_the_step_without_drawing(self):
-        # Before, these were moved into the range: 5 × 14 was drawn as 10 × 14, 40 parts as 12, 0 objects as 1
         for spec in ({'type': 'MULTIPLICATION_GRID', 'a': 5, 'b': 14}, {'type': 'MULTIPLICATION_GRID', 'a': 123, 'b': 14},
                      {'type': 'FRACTION_CIRCLE', 'parts': 40, 'shaded': 3}, {'type': 'FRACTION_BAR', 'parts': 4, 'shaded': 6},
                      {'type': 'FRACTION_BAR', 'parts': 4, 'shaded': 2, 'crossed': 3}, {'type': 'COUNT', 'count': 0},

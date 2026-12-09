@@ -3,10 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>{{ content.title }}</title>
-{% comment %}
-xhtml2pdf draws borders and backgrounds reliably on tables, not on divs, so every
-block of the worksheet is a one-cell table. Fonts are registered in views.register_pdf_fonts.
-{% endcomment %}
 <style>
     @page { size: A4; margin: 1.6cm 1.8cm 2cm; @frame footer { -pdf-frame-content: footer; bottom: 0.8cm; margin-left: 1.8cm; margin-right: 1.8cm; height: 1cm; } }
     body { font-family: Atkinson; font-size: 14pt; line-height: 1.6; color: {% if high_contrast %}#000000{% else %}#111c2d{% endif %}; }
@@ -80,7 +76,6 @@ block of the worksheet is a one-cell table. Fonts are registered in views.regist
 
     <p class="section">Ahora practica</p>
     {% for step in steps %}
-        {# One row per element: ReportLab can split a table between rows, so a step may continue on the next page #}
         <table class="step">
             <tr><td class="top"><p class="step-title"><span class="box">[&nbsp;&nbsp;]</span> Paso {{ forloop.counter }}: {{ step.title }}{% if step.minutes %} ({{ step.minutes }} min){% endif %}</p></td></tr>
             {% if step.worked_example %}<tr><td class="mid"><p class="example">Mira cómo se hace: {{ step.worked_example }}</p></td></tr>{% endif %}
@@ -103,7 +98,6 @@ block of the worksheet is a one-cell table. Fonts are registered in views.regist
 
     {% if content.check_questions %}
         <p class="section">Comprueba lo que aprendiste</p>
-        {# Same layout as the steps: a question per table, one row per option (an empty first row collapsed the column) #}
         {% for question in content.check_questions %}
             <table class="step">
                 <tr><td class="top"><p class="step-title">{{ forloop.counter }}. {{ question.question }}</p></td></tr>

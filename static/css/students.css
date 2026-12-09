@@ -1,11 +1,8 @@
-/* Student registry: the list of students and the SEN record form (separate pages) */
-
 .students-layout {
     max-width: 920px;
 }
 
-/* ---------- Form ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .student-form__header {
     display: flex;
     align-items: center;
@@ -196,8 +193,7 @@
     gap: var(--space-sm);
 }
 
-/* ---------- Directory ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .directory {
     display: grid;
     gap: var(--space-md);
@@ -291,7 +287,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
-    margin-top: auto; /* the buttons of the cards side by side stay on the same line */
+    margin-top: auto;
 }
 
 .student-card__updated {
@@ -303,7 +299,7 @@
     font-size: 0.8125rem;
 }
 
-/* The record's actions in one centered row (Historial, Editar, Descargar expediente); stacked on a phone */
+/* ------------------------------------------------------------------------------ */
 .student-card__actions {
     display: flex;
     flex-wrap: wrap;
@@ -349,8 +345,7 @@
     }
 }
 
-/* ---------- Give a student leave (logical delete) ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .student-deactivate {
     display: flex;
     flex-wrap: wrap;
@@ -373,8 +368,7 @@
     font-size: 0.9375rem;
 }
 
-/* ---------- Diagnosis backing on the directory card ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .student-card__diagnosis {
     display: flex;
     align-items: center;
@@ -393,8 +387,7 @@
     color: var(--color-tertiary);
 }
 
-/* ---------- Diagnosis document ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .document-box {
     display: flex;
     flex-direction: column;
@@ -449,8 +442,7 @@
     margin-top: 0;
 }
 
-/* ---------- Conditions that cannot be combined ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .condition-option:has(input:disabled) {
     background: var(--color-surface-mid);
     cursor: not-allowed;
@@ -468,8 +460,7 @@
     color: var(--color-error);
 }
 
-/* ---------- The representative's signed authorization, inside the document box ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .consent-box {
     display: flex;
     flex-direction: column;
@@ -493,16 +484,8 @@
     color: var(--color-primary);
     font-weight: 600;
 }
-/* ---------- The list of students ---------- */
 
-/*
- * At most 3 students, always in balanced rows (it asks the directory's width, which depends on the sidebar and the
- * browser zoom, so it uses a container query):
- * - wide: all of them side by side, centered, each card at most 480px wide;
- * - medium: two per row and the third one centered below them;
- * - narrow (phone): one per row.
- * Cards in a row share their height and their buttons line up at the bottom.
- */
+/* ------------------------------------------------------------------------------ */
 .directory {
     container: directory / inline-size;
 }
@@ -527,7 +510,6 @@
         grid-column: 2 / span 2;
     }
 
-    /* Narrower cards: the label above its value, and the download button under the other two */
     .student-grid .student-facts > div {
         grid-template-columns: 1fr;
         gap: 0.125rem;
@@ -555,7 +537,7 @@
     }
 }
 
-/* Long observations show their first lines; "Ver más" opens the rest (students.js) */
+/* ------------------------------------------------------------------------------ */
 .student-card__notes--clamped {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -625,8 +607,7 @@
     }
 }
 
-/* ---------- Individual pedagogical profile ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .profile-note {
     margin: 0 0 var(--space-md);
     padding: 0.75rem var(--space-md);
@@ -654,8 +635,7 @@
     font-size: 0.8125rem;
 }
 
-/* ---------- Authorizations of the legal representative ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .consents {
     margin-top: var(--space-lg);
     padding-top: var(--space-md);
@@ -713,7 +693,7 @@
     overflow-x: auto;
 }
 
-/* ---------- Historial de aprendizaje (Task 4) ---------- */
+/* ------------------------------------------------------------------------------ */
 .progress-filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-lg); }
 .progress-filters .filter-chip { text-decoration: none; }
 .progress-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-md); margin-bottom: var(--space-lg); }
@@ -805,7 +785,7 @@
 .recommendation__facts dt { font-weight: 700; color: var(--color-text-soft); }
 .recommendation__facts dd { margin: 0; }
 .recommendation__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
-.progress-table-wrap { overflow-x: auto; contain: inline-size; } /* its wide table never widens the page */
+.progress-table-wrap { overflow-x: auto; contain: inline-size; }
 .progress-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 860px; }
 .progress-table th, .progress-table td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--color-border); }
 .progress-table th { background: var(--color-surface-low); font-family: var(--font-heading); font-size: 0.8rem; }
@@ -813,8 +793,7 @@
 .learning-context ul { margin: var(--space-xs) 0; padding-left: 1.2rem; }
 @media (max-width: 600px) { .recommendation__facts div { grid-template-columns: 1fr; } }
 
-/* ---------- Permanent deletion (LOPDP) ---------- */
-
+/* ------------------------------------------------------------------------------ */
 .student-delete {
     display: grid;
     gap: var(--space-md);

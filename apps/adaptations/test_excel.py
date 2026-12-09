@@ -1,4 +1,3 @@
-"""The adapted class in Excel keeps every text as text: never a formula (made-up content only)."""
 import io
 
 import openpyxl
@@ -7,6 +6,7 @@ from django.test import SimpleTestCase
 from .lesson_plan import text_cell
 
 
+# ------------------------------------------------------------------------------
 class ExcelTextTests(SimpleTestCase):
     def saved_again(self, values):
         book = openpyxl.Workbook()

@@ -1,7 +1,3 @@
-"""
-"Volver" on every page of the app but Inicio. In the browser it returns to the previous page of the app
-(forms.js); its own link is the page's parent, used when there is no previous page. Made-up data only.
-"""
 import html
 import re
 from datetime import date
@@ -21,6 +17,7 @@ from apps.students.models import Student
 BACK = re.compile(r'<a class="button button--ghost back-link" href="([^"]*)" data-back>')
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class BackButtonTests(TestCase):
     @classmethod
@@ -78,7 +75,7 @@ class BackButtonTests(TestCase):
         url = f"{reverse('adaptation_edit', args=[self.adaptation.pk])}?next={lesson}"
         self.assertEqual(self.back(url), [lesson])
         outside = f"{reverse('adaptation_edit', args=[self.adaptation.pk])}?next=https://otro-sitio.example/"
-        self.assertNotIn('otro-sitio', self.back(outside)[0])  # never leaves the app
+        self.assertNotIn('otro-sitio', self.back(outside)[0])
 
     def test_the_script_goes_back_only_to_a_previous_page_of_the_app(self):
         script = (Path(settings.BASE_DIR) / 'static' / 'js' / 'forms.js').read_text(encoding='utf-8')

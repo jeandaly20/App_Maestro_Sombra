@@ -1,21 +1,8 @@
-"""
-Local check of a photo (or of a scanned PDF page) BEFORE anything of it can be sent to the AI.
-
-The photo is not covered or edited: it is either sent as it is, or it is refused and the teacher is asked to cover
-the name or take another photo. Everything runs on this server with the local Tesseract reader.
-
-A photo is refused only when the FULL name of one of the teacher's registered students appears in it (at least two
-words of the same registered name together, e.g. "Mateo Benítez"). A first name alone ("Mateo compra 3 lápices")
-is taken as the example of the book's exercise, and the page is sent. Printed colours, fonts, drawings and filled-in
-fields are not judged, so a clean class page is never refused for how it looks.
-
-If the local reader is not installed or the check fails, the photo is not sent (nothing could be verified).
-"""
 import base64
 import io
 import logging
 import re
-import subprocess  # nosec B404 - only fixed local tools (Tesseract, pg_dump), never a shell
+import subprocess  # nosec B404
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -23,9 +10,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageMath, ImageOps
 
 logger = logging.getLogger('maestro_sombra')
 
-MAX_SIDE = 2000             # the photo is read at most this size (enough for printed book text)
+MAX_SIDE = 2000
 OCR_TIMEOUT = 60
-NAME_PARTICLES = {'de', 'del', 'la', 'las', 'los', 'y'}  # "María de los Ángeles": not name words on their own
+NAME_PARTICLES = {'de', 'del', 'la', 'las', 'los', 'y'}
 
 UNCHECKABLE = ('No se pudo revisar la foto en este equipo, así que no se envió a la IA. Sube la página en un PDF '
                'digital.')
@@ -34,14 +21,13 @@ ASK_CLEAN_PAGE = ('Por privacidad no se envía a la IA. Tapa el nombre o sube ot
 FOUND_NAME = 'Detectamos el nombre completo de un estudiante registrado en la foto (marcado en rojo).'
 
 
+# ------------------------------------------------------------------------------
 def _plain(word):
-    """A word without accents, punctuation or case, to compare names as the reader sees them."""
     word = unicodedata.normalize('NFKD', word)
     return re.sub(r'[^a-z0-9]', '', ''.join(c for c in word if not unicodedata.combining(c)).lower())
 
 
 def _name_words(names):
-    """For each registered name, the set of its words that identify (no particles, at least 3 letters)."""
     result = []
     for name in names:
         words = {_plain(w) for w in str(name).split()}
@@ -52,8 +38,6 @@ def _name_words(names):
 
 
 def full_names(line_words, names):
-    """Indexes of the words in this line that form a full registered name: two different words of the same name
-    next to each other (a particle such as "de" may sit between them)."""
     plain = [_plain(w['text']) for w in line_words]
     marked = set()
     for words in _name_words(names):
@@ -68,19 +52,19 @@ def full_names(line_words, names):
     return sorted(marked)
 
 
+# ------------------------------------------------------------------------------
 @dataclass
 class PhotoCheck:
     allowed: bool
     reasons: list = field(default_factory=list)
-    highlights: list = field(default_factory=list)  # (box, why) on the prepared image, to show the teacher
-    image: Image.Image = None                        # the prepared photo (what would be sent)
+    highlights: list = field(default_factory=list)
+    image: Image.Image = None
 
     @property
     def message(self):
         return ' '.join(self.reasons)
 
     def preview(self, max_side=700):
-        """The photo with what was detected framed in red, as a data URI for the page. Never stored or sent."""
         if self.image is None or not self.highlights:
             return ''
         picture = self.image.copy()
@@ -93,6 +77,7 @@ class PhotoCheck:
         return 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
 
 
+# ------------------------------------------------------------------------------
 def prepared(image):
     image = ImageOps.exif_transpose(image).convert('RGB')
     image.thumbnail((MAX_SIDE, MAX_SIDE))
@@ -100,7 +85,6 @@ def prepared(image):
 
 
 def _skew(gray):
-    """The rotation that makes the text lines most horizontal (projection profile on a small binarized copy)."""
     small = gray.copy()
     small.thumbnail((600, 600))
     binary = small.point(lambda v: 0 if v < 140 else 255)
@@ -114,7 +98,6 @@ def _skew(gray):
 
 
 def _even(gray):
-    """Shadows evened out (each pixel against the blurred page background), then the contrast stretched."""
     background = gray.filter(ImageFilter.GaussianBlur(30))
     evaluate = getattr(ImageMath, 'unsafe_eval', None) or ImageMath.eval
     flat = evaluate('convert(min(a * 235 / (b + 1), 255), "L")', a=gray, b=background)
@@ -122,7 +105,6 @@ def _even(gray):
 
 
 def _ocr(image):
-    """Words with their position and confidence, read by the local Tesseract. None if it is not installed."""
     from apps.students.documents import tesseract
     found = tesseract()
     if not found:
@@ -130,7 +112,7 @@ def _ocr(image):
     base, language = found
     buffer = io.BytesIO()
     image.save(buffer, 'PNG')
-    result = subprocess.run(base + ['stdin', 'stdout', '-l', language, '--psm', '3', '-c', 'tessedit_create_tsv=1'],  # nosec B603 - argument list, no shell; the executable is Tesseract and the input an image
+    result = subprocess.run(base + ['stdin', 'stdout', '-l', language, '--psm', '3', '-c', 'tessedit_create_tsv=1'],  # nosec B603
                             input=buffer.getvalue(), capture_output=True, timeout=OCR_TIMEOUT)
     words = []
     for line in result.stdout.decode('utf-8', errors='ignore').splitlines()[1:]:
@@ -143,10 +125,9 @@ def _ocr(image):
 
 
 def _rotate_box(box, angle, size):
-    """A box found on the straightened image, back on the photo's own geometry (its enclosing rectangle)."""
     import math
     cx, cy = size[0] / 2, size[1] / 2
-    a = math.radians(angle)  # PIL rotates counter-clockwise by `angle`; undo it
+    a = math.radians(angle)
     points = []
     for x, y in ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3])):
         dx, dy = x - cx, y - cy
@@ -156,11 +137,10 @@ def _rotate_box(box, angle, size):
 
 
 def check_image(image, names=()):
-    """Whether this photo may be sent to the AI as it is: refused only for a registered student's full name."""
     try:
         image = prepared(image)
         if not _name_words(names):
-            return PhotoCheck(True, image=image)  # no full name to look for
+            return PhotoCheck(True, image=image)
         gray = image.convert('L')
         angle = _skew(gray)
         straight = _even(gray.rotate(angle, fillcolor=255, resample=Image.BICUBIC))
@@ -181,6 +161,6 @@ def check_image(image, names=()):
         if highlights:
             return PhotoCheck(False, [FOUND_NAME, ASK_CLEAN_PAGE], highlights=highlights, image=image)
         return PhotoCheck(True, image=image)
-    except Exception:  # noqa: BLE001 - an error never lets an unchecked photo through
+    except Exception:  # noqa: BLE001
         logger.warning('Photo check failed', exc_info=False)
         return PhotoCheck(False, [UNCHECKABLE])

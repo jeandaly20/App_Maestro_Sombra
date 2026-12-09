@@ -1,15 +1,7 @@
-"""
-The documents the teacher hands to the institution (DECE, coordination, representatives) in APA 7th edition style:
-Times New Roman 12 in black, 2.54 cm margins, double-spaced text with indented paragraphs, centered bold level 1
-headings, flush-left bold level 2 headings, numbered tables and figures with an italic title and only horizontal
-rules, and the page number at the top right.
-
-The materials for the student (the adapted worksheet) do not use it: they keep their accessible font and supports.
-"""
 import functools
 import io
 from pathlib import Path
-from xml.sax.saxutils import escape  # nosec B406 - only escapes text for the PDF markup; no XML is parsed
+from xml.sax.saxutils import escape  # nosec B406
 
 from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, String
 from reportlab.lib import colors
@@ -22,14 +14,12 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-MARGIN = 2.54 * cm                   # one inch on every side
+MARGIN = 2.54 * cm
 WIDTH = A4[0] - 2 * MARGIN
-SIZE, DOUBLE, SINGLE = 12, 24, 14    # font size, double spacing (text) and single spacing (inside tables)
-INDENT = 1.27 * cm                   # first line of each paragraph
-SPLIT_AFTER = 4                      # a table with more rows may continue on the next page
+SIZE, DOUBLE, SINGLE = 12, 24, 14
+INDENT = 1.27 * cm
+SPLIT_AFTER = 4
 BLACK = colors.black
-# Times New Roman where the server has it (Windows, or Linux with the Microsoft core fonts); otherwise the PDF's own
-# Times, with the same metrics
 FONT_FILES = [
     (Path('C:/Windows/Fonts'), ('times.ttf', 'timesbd.ttf', 'timesi.ttf', 'timesbi.ttf')),
     (Path('/usr/share/fonts/truetype/msttcorefonts'),
@@ -38,9 +28,9 @@ FONT_FILES = [
 ]
 
 
+# ------------------------------------------------------------------------------
 @functools.lru_cache(maxsize=1)
 def fonts():
-    """(regular, bold, italic, bold italic, embedded): Times New Roman embedded when available."""
     for folder, files in FONT_FILES:
         paths = [folder / name for name in files]
         if all(path.exists() for path in paths):
@@ -54,12 +44,10 @@ def fonts():
 
 
 def drawable(value):
-    """The PDF's own Times has no minus sign: a hyphen takes its place there."""
     return str(value) if fonts()[4] else str(value).replace('−', '-')
 
 
 def clean(value):
-    """Text for a paragraph: escaped, with line breaks kept."""
     return drawable(escape(str(value if value not in (None, '') else '—')).replace('\n', '<br/>'))
 
 
@@ -94,9 +82,8 @@ def _page_number(canvas, doc):
     canvas.restoreState()
 
 
+# ------------------------------------------------------------------------------
 class ApaDocument:
-    """A document built section by section; tables and figures are numbered in order."""
-
     def __init__(self, title, subtitle=''):
         self.title = title
         self.story = [paragraph(title, 'title')]
@@ -105,18 +92,15 @@ class ApaDocument:
         self.story.append(Spacer(1, 6))
         self.tables = self.figures = 0
 
-    # ----- text -----
     def heading(self, text, level=1):
         self.story.append(paragraph(text, 'h1' if level == 1 else 'h2'))
 
     def text(self, value):
-        """A body paragraph: double-spaced, first line indented."""
         self.story.append(paragraph(value, 'body'))
 
     def note(self, value):
         self.story.append(Paragraph(f'<i>Nota.</i> {clean(value)}', styles()['plain']))
 
-    # ----- tables and figures -----
     def _numbered(self, kind, title, body, note):
         block = [paragraph(f'{kind}', 'number'), paragraph(title, 'caption'), body]
         if note:
@@ -124,11 +108,6 @@ class ApaDocument:
         self.story.append(KeepTogether(block))
 
     def table(self, title, head, rows, widths, note='', bold_first=False):
-        """
-        An APA table: rules above and below the header and at the end, nothing else. A long table may continue on
-        the next page (APA allows it): its number, title and first rows stay together, and so do its last row and
-        note, so no page is left half empty waiting for the whole table.
-        """
         self.tables += 1
         header = [[paragraph(h, 'cell_bold') for h in head]] if head else []
         body = [[paragraph(v, 'cell_bold' if bold_first and i == 0 else 'cell') for i, v in enumerate(row)]
@@ -161,11 +140,9 @@ class ApaDocument:
         self.story.append(KeepTogether([part(last, False, True)] + closing))
 
     def fields(self, title, rows, note=''):
-        """A two-column table of label and value (no header)."""
         self.table(title, None, rows, (0.38, 0.62), note, bold_first=True)
 
     def line_chart(self, title, levels, points, names, note=''):
-        """A figure in black: `levels` from the lowest, `points` as indexes into them, one per name."""
         self.figures += 1
         regular = fonts()[0]
         height, left, right, top, bottom = 5.2 * cm, 3.6 * cm, 0.6 * cm, 0.3 * cm, 1.0 * cm
@@ -186,9 +163,7 @@ class ApaDocument:
                                textAnchor='middle'))
         self._numbered(f'Figura {self.figures}', title, drawing, note)
 
-    # ----- end -----
     def signatures(self, *labels, keep=1):
-        """Signature lines that travel with the last `keep` items, so they never stand alone on a page."""
         cells = [paragraph(label, 'cell_center') for label in labels]
         if len(cells) == 2:
             table = Table([['', '', ''], [cells[0], '', cells[1]]],
@@ -205,7 +180,6 @@ class ApaDocument:
         self.story.append(KeepTogether(tail + [Spacer(1, 12), table]))
 
     def _glued(self):
-        """A heading never stays alone at the bottom of a page: it travels with what follows it."""
         out = []
         for item in self.story:
             while (out and isinstance(out[-1], Paragraph) and out[-1].style.name in ('h1', 'h2')

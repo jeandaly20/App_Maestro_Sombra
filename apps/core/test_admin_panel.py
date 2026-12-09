@@ -1,7 +1,3 @@
-"""
-What the administrator can do in /admin/: manage accounts and the subject catalog, deactivating instead of deleting,
-and only consult the teachers' work (students by pseudonym, materials, worksheets, evaluations). Made-up data only.
-"""
 from datetime import date
 
 from django.test import TestCase, override_settings
@@ -13,6 +9,7 @@ from apps.materials.models import Subject
 from apps.students.models import Student
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class AdminPanelTests(TestCase):
     @classmethod
@@ -41,15 +38,14 @@ class AdminPanelTests(TestCase):
                 self.assertEqual(self.client.post(url, {'post': 'yes'}).status_code, 403)
         self.assertTrue(Teacher.objects.filter(pk=self.teacher.pk).exists())
         self.assertTrue(Student.objects.filter(pk=self.student.pk).exists())
-        # Nor in bulk from a list
         page = self.client.get(reverse('admin:accounts_teacher_changelist')).content.decode()
         self.assertNotIn('delete_selected', page)
 
     def test_the_teachers_work_is_only_consulted(self):
         url = reverse('admin:students_student_change', args=[self.student.pk])
         page = self.client.get(url)
-        self.assertEqual(page.status_code, 200)  # view only
-        self.assertNotContains(page, 'Estudiante Reservado Panel')  # never the student's name
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'Estudiante Reservado Panel')
         self.assertContains(page, self.student.pseudonym)
         self.assertEqual(self.client.post(url, {'grade': 'EGB_5'}).status_code, 403)
         for name in ('admin:students_student_add', 'admin:adaptations_curricularadaptation_add',

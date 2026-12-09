@@ -2,7 +2,8 @@ from django.urls import path
 
 from . import views
 
-# Paths are in Spanish because the user sees them in the address bar
+
+# ------------------------------------------------------------------------------
 urlpatterns = [
     path('ingresar/', views.LoginView.as_view(), name='login'),
     path('salir/', views.LogoutView.as_view(), name='logout'),

@@ -1,9 +1,8 @@
-"""Fixed catalogs shared by several tables. Values in English, labels in Spanish."""
 from django.db import models
 
 
+# ------------------------------------------------------------------------------
 class Condition(models.TextChoices):
-    """SEN conditions handled by the system (approved proposal, section 2.2)."""
     DYSLEXIA = 'DYSLEXIA', 'DEA: Dislexia'
     DYSCALCULIA = 'DYSCALCULIA', 'DEA: Discalculia'
     ADHD = 'ADHD', 'TDAH'
@@ -12,7 +11,7 @@ class Condition(models.TextChoices):
     ID_MODERATE = 'ID_MODERATE', 'Discapacidad intelectual moderada'
 
 
-# Names used inside each group box, where the group already gives the context
+# ------------------------------------------------------------------------------
 CONDITION_SHORT_NAMES = {
     Condition.DYSLEXIA: 'Dislexia',
     Condition.DYSCALCULIA: 'Discalculia',
@@ -32,31 +31,26 @@ CONDITION_DESCRIPTIONS = {
 }
 
 
-# Scope of this version: its adaptation rules do not cover a DEA together with intellectual disability, so
-# those combinations are not registered yet (a limit of the system, not a statement that they cannot co-occur).
-# With the single-level rule, 23 combinations of the six conditions are accepted.
+# ------------------------------------------------------------------------------
 LEARNING_DISORDERS = [Condition.DYSLEXIA, Condition.DYSCALCULIA]
 INTELLECTUAL_DISABILITY = [Condition.ID_MILD, Condition.ID_MODERATE]
 
 
+# ------------------------------------------------------------------------------
 class DiagnosisSource(models.TextChoices):
-    """Document that backs the student's SEN (the file itself is not uploaded: LOPDP, data minimization)."""
     UDAI_REPORT = 'UDAI_REPORT', 'Informe psicopedagógico de la UDAI'
-    # Since January 2025 the MSP no longer issues the disability card: it issues the assessment certificate
-    # and the cédula records the type and percentage of disability
     MSP_CERTIFICATE = 'MSP_CERTIFICATE', 'Certificado de calificación de discapacidad del MSP o cédula con la discapacidad registrada'
     DECE_REPORT = 'DECE_REPORT', 'Informe del DECE de la institución'
     CLINICAL_REPORT = 'CLINICAL_REPORT', 'Diagnóstico clínico (neurólogo, psicólogo o psiquiatra)'
-    # Only offered while the document is optional (settings.DIAGNOSIS_DOCUMENT_REQUIRED = False)
     IN_EVALUATION = 'IN_EVALUATION', 'En proceso de evaluación (sin informe aún)'
 
 
-# Intellectual disability is a SEN associated with disability: it is backed by the MSP or the UDAI
+# ------------------------------------------------------------------------------
 DISABILITY_SOURCES = [DiagnosisSource.MSP_CERTIFICATE, DiagnosisSource.UDAI_REPORT]
 
 
+# ------------------------------------------------------------------------------
 class Grade(models.TextChoices):
-    """Ecuadorian General Basic Education (EGB) grades."""
     EGB_1 = 'EGB_1', '1.º de EGB'
     EGB_2 = 'EGB_2', '2.º de EGB'
     EGB_3 = 'EGB_3', '3.º de EGB'
@@ -69,8 +63,8 @@ class Grade(models.TextChoices):
     EGB_10 = 'EGB_10', '10.º de EGB'
 
 
+# ------------------------------------------------------------------------------
 class UdlAdjustment(models.TextChoices):
-    """UDL (DUA) rules the teacher ticks in "Adaptar material"."""
     ACCESSIBLE_FONT = 'ACCESSIBLE_FONT', 'Fuente accesible y silabeo'
     SEGMENTATION = 'SEGMENTATION', 'Segmentación de enunciados'
     VISUAL_SUPPORT = 'VISUAL_SUPPORT', 'Apoyo visual (barras, diagramas)'
@@ -80,9 +74,8 @@ class UdlAdjustment(models.TextChoices):
     HIGH_CONTRAST = 'HIGH_CONTRAST', 'Alto contraste'
 
 
+# ------------------------------------------------------------------------------
 class ConditionGroup:
-    """A group of SEN conditions and the UDL adjustments the system recommends for it."""
-
     def __init__(self, key, label, conditions, adjustments):
         self.key = key
         self.label = label
@@ -113,19 +106,19 @@ CONDITION_GROUPS = [
 ]
 
 
+# ------------------------------------------------------------------------------
 def group_of(condition):
-    """Returns the ConditionGroup a condition belongs to."""
     return next(group for group in CONDITION_GROUPS if condition in group.conditions)
 
 
+# ------------------------------------------------------------------------------
 class RecordStatus(models.TextChoices):
-    """Record status present in every table: INACTIVE is a logical delete (the row is kept for traceability)."""
     ACTIVE = 'ACTIVE', 'Activo'
     INACTIVE = 'INACTIVE', 'Inactivo'
 
 
+# ------------------------------------------------------------------------------
 class AdaptationGrade(models.TextChoices):
-    """Degrees of curricular adaptation used in Ecuador's inclusive education."""
     ACCESS = 'ACCESS', 'Grado 1 · De acceso'
     NON_SIGNIFICANT = 'NON_SIGNIFICANT', 'Grado 2 · No significativa'
     SIGNIFICANT = 'SIGNIFICANT', 'Grado 3 · Significativa'
@@ -134,8 +127,8 @@ class AdaptationGrade(models.TextChoices):
 GRADE_NUMBERS = {AdaptationGrade.ACCESS: 1, AdaptationGrade.NON_SIGNIFICANT: 2, AdaptationGrade.SIGNIFICANT: 3}
 
 
+# ------------------------------------------------------------------------------
 class ColorFilter(models.TextChoices):
-    """Background tint for readers with dyslexia ("Filtro cromático DEA" button)."""
     NONE = 'NONE', 'Sin filtro'
     CREAM = 'CREAM', 'Crema'
     BLUE = 'BLUE', 'Azul claro'

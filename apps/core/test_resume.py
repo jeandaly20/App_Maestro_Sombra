@@ -1,7 +1,3 @@
-"""
-Task 5.1: resuming an interrupted class. What was done is kept, only what is missing is redone, nothing is
-duplicated, and two simultaneous retries start a single job. Gemini is simulated; made-up data only.
-"""
 import hashlib
 import threading
 from datetime import date, timedelta
@@ -26,9 +22,8 @@ PROFILE_TEXT = 'Le cuesta mantener la atención en actividades largas.'
 SECRET = 'Observación privada: hoy llegó cansado.'
 
 
+# ------------------------------------------------------------------------------
 class Gemini(FakeGemini):
-    """The simulated AI, counting each kind of request; `fail_on` makes the n-th class adaptation fail."""
-
     def __init__(self, fail_on=(), error=None):
         super().__init__()
         self.fail_on, self.error = set(fail_on), error or ai.AIError(ai.OVERLOADED)
@@ -44,6 +39,7 @@ class Gemini(FakeGemini):
         return super().__call__(system, parts, schema)
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class ResumeBase(TestCase):
     @classmethod
@@ -101,13 +97,14 @@ class ResumeBase(TestCase):
                 default_storage.delete(lesson.plan_file.name)
 
 
+# ------------------------------------------------------------------------------
 class ResumeTests(ResumeBase):
     def test_01_02_the_second_student_fails_and_the_first_is_kept(self):
         (first, second), lesson, _requests = self.interrupted()
         self.assertEqual(lesson.status, MaterialStatus.ERROR)
         self.assertEqual(lesson.ai_error, ai.OVERLOADED)
         self.assertEqual(list(lesson.adaptations.values_list('student_id', flat=True)), [first.pk])
-        self.assertTrue(lesson.plan_file)  # kept: it is needed to resume
+        self.assertTrue(lesson.plan_file)
 
     def test_03_04_only_the_pending_student_is_retried_without_duplicates(self):
         (first, second), lesson, requests = self.interrupted()
@@ -117,7 +114,7 @@ class ResumeTests(ResumeBase):
         self.assertEqual(lesson.status, MaterialStatus.PROCESSED)
         self.assertEqual(gemini.counts, {'material': 0, 'lesson_read': 0, 'worksheet': 0, 'lesson': 1})
         self.assertEqual(lesson.adaptations.count(), 2)
-        self.assertEqual(lesson.adaptations.get(student=first).pk, kept.pk)  # the same row, not redone
+        self.assertEqual(lesson.adaptations.get(student=first).pk, kept.pk)
         for student in (first, second):
             self.assertEqual(LessonAdaptation.objects.filter(lesson=lesson, student=student).count(), 1)
             self.assertEqual(CurricularAdaptation.objects.filter(material=lesson.material, student=student).count(), 1)
@@ -126,10 +123,10 @@ class ResumeTests(ResumeBase):
         _students, lesson, requests = self.interrupted()
         self.run_lesson(lesson, requests, Gemini(), resume=True)
         again = Gemini()
-        self.run_lesson(lesson, requests, again, resume=True)  # the same job run once more
+        self.run_lesson(lesson, requests, again, resume=True)
         self.assertEqual(sum(again.counts.values()), 0)
         self.assertEqual(lesson.adaptations.count(), 2)
-        self.assertFalse(services.resume_lesson(lesson))  # finished: nothing to reserve, no new job
+        self.assertFalse(services.resume_lesson(lesson))
         self.client.force_login(self.teacher)
         with mock.patch.object(services, 'start_lesson_processing') as start:
             self.client.post(reverse('lesson_resume', args=[lesson.pk]))
@@ -180,7 +177,7 @@ class ResumeTests(ResumeBase):
             return real(content, **kwargs)
         with mock.patch.object(pedagogical_relevance, 'review_checks', failing):
             self.run_lesson(lesson, requests, Gemini())
-        self.assertEqual((lesson.status, lesson.adaptations.count()), (MaterialStatus.ERROR, 1))  # not saved half-done
+        self.assertEqual((lesson.status, lesson.adaptations.count()), (MaterialStatus.ERROR, 1))
         gemini = Gemini()
         self.run_lesson(lesson, requests, gemini, resume=True)
         self.assertEqual((lesson.status, lesson.adaptations.count(), gemini.counts['lesson']), (MaterialStatus.PROCESSED, 2, 1))
@@ -198,12 +195,11 @@ class ResumeTests(ResumeBase):
             return real(*args, **kwargs)
         with mock.patch.object(LessonAdaptation.objects, 'update_or_create', failing):
             self.run_lesson(lesson, requests, Gemini())
-        self.assertEqual((lesson.status, lesson.adaptations.count()), (MaterialStatus.ERROR, 1))  # no half row
+        self.assertEqual((lesson.status, lesson.adaptations.count()), (MaterialStatus.ERROR, 1))
         self.run_lesson(lesson, requests, Gemini(), resume=True)
         self.assertEqual((lesson.status, lesson.adaptations.count()), (MaterialStatus.PROCESSED, 2))
 
     def test_10_lost_http_response_after_saving(self):
-        # The job finished but the teacher never saw the answer and clicks "Reintentar": nothing is redone
         students = self.students(2)
         lesson, requests = self.lesson(students)
         self.run_lesson(lesson, requests, Gemini())
@@ -212,7 +208,6 @@ class ResumeTests(ResumeBase):
             self.client.post(reverse('lesson_resume', args=[lesson.pk]))
         start.assert_not_called()
         self.assertEqual(lesson.adaptations.count(), 2)
-        # The process died after saving the first student, before marking the class: only the second is done
         LessonPlan.objects.filter(pk=lesson.pk).update(status=MaterialStatus.PROCESSING, plan_file='lessons/x.xlsx',
                                                        updated_at=timezone.now() - timedelta(minutes=20))
         lesson.adaptations.filter(student=students[1]).delete()
@@ -224,12 +219,10 @@ class ResumeTests(ResumeBase):
     def test_12_a_class_stuck_in_processing_can_be_recovered(self):
         (first, second), lesson, requests = self.interrupted()
         self.client.force_login(self.teacher)
-        # Still running (recent news): it is not touched and no second job starts
         LessonPlan.objects.filter(pk=lesson.pk).update(status=MaterialStatus.PROCESSING, updated_at=timezone.now())
         lesson.refresh_from_db()
         self.assertFalse(services.is_interrupted(lesson))
         self.assertFalse(services.claim_for_retry(lesson))
-        # No news for longer than STALE_AFTER (the server stopped): shown as interrupted, and it can be resumed
         LessonPlan.objects.filter(pk=lesson.pk).update(updated_at=timezone.now() - services.STALE_AFTER - timedelta(minutes=1))
         lesson.refresh_from_db()
         self.assertTrue(services.is_interrupted(lesson))
@@ -256,7 +249,7 @@ class ResumeTests(ResumeBase):
         self.assertEqual(list(CurricularAdaptation.objects.filter(material=lesson.material, student=first)
                               .order_by('version').values_list('pk', flat=True)), [v1.pk, v2.pk])
         self.assertEqual(Evaluation.objects.filter(pk=evaluation.pk).values().get(), before)
-        self.assertEqual(lesson.adaptations.get(student=first).worksheet_id, v2.pk)  # still the newest version
+        self.assertEqual(lesson.adaptations.get(student=first).worksheet_id, v2.pk)
 
     def test_15_files_are_intact(self):
         students = self.students(2)
@@ -266,11 +259,11 @@ class ResumeTests(ResumeBase):
         book.file.save('libro.pdf', ContentFile(b'%PDF-1.4 libro ficticio'), save=True)
         digest = hashlib.sha256(default_storage.open(book.file.name).read()).hexdigest()
         self.run_lesson(lesson, requests, Gemini(fail_on=(2,)))
-        self.assertTrue(default_storage.exists(lesson.plan_file.name))  # kept while the class can be resumed
+        self.assertTrue(default_storage.exists(lesson.plan_file.name))
         self.run_lesson(lesson, requests, Gemini(), resume=True)
         book.refresh_from_db()
         self.assertEqual(hashlib.sha256(default_storage.open(book.file.name).read()).hexdigest(), digest)
-        self.assertFalse(lesson.plan_file)  # by design the plan file goes once the class is adapted
+        self.assertFalse(lesson.plan_file)
 
     def test_16_resuming_keeps_the_privacy_controls(self):
         (first, second), lesson, requests = self.interrupted()
@@ -286,7 +279,7 @@ class ResumeTests(ResumeBase):
     def test_17_three_students_failing_twice(self):
         students, lesson, requests = self.interrupted(count=3, fail_on=(2,))
         self.assertEqual(lesson.adaptations.count(), 1)
-        self.run_lesson(lesson, requests, Gemini(fail_on=(2,)), resume=True)  # the second works, the third fails
+        self.run_lesson(lesson, requests, Gemini(fail_on=(2,)), resume=True)
         self.assertEqual((lesson.status, lesson.adaptations.count()), (MaterialStatus.ERROR, 2))
         self.run_lesson(lesson, requests, Gemini(), resume=True)
         self.assertEqual((lesson.status, lesson.adaptations.count()), (MaterialStatus.PROCESSED, 3))
@@ -301,14 +294,9 @@ class ResumeTests(ResumeBase):
         self.assertTrue(all(a.content.get('moments') for a in lesson.adaptations.all()))
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class ConcurrentRetryTests(SimpleTestCase):
-    """
-    Real concurrency: several threads, each with its own PostgreSQL connection, ask to retry the same class at
-    the same moment (a barrier releases them together). The other threads only see committed data, so this test
-    commits its own rows and deletes exactly those at the end. (A TransactionTestCase would empty every table of
-    the test database, including the subjects loaded by a migration.)
-    """
     databases = {'default'}
 
     def setUp(self):
@@ -331,7 +319,7 @@ class ConcurrentRetryTests(SimpleTestCase):
         lesson = LessonPlan.objects.get(pk=self.lesson.pk)
         if lesson.plan_file:
             default_storage.delete(lesson.plan_file.name)
-        self.teacher.delete()  # its student, material and class go with it (cascade); nothing else is touched
+        self.teacher.delete()
 
     def race(self, action, workers=2):
         barrier, results, errors = threading.Barrier(workers), [], []
@@ -340,10 +328,10 @@ class ConcurrentRetryTests(SimpleTestCase):
             try:
                 barrier.wait()
                 results.append(action())
-            except Exception as error:  # noqa: BLE001 - reported by the test
+            except Exception as error:  # noqa: BLE001
                 errors.append(error)
             finally:
-                connection.close()  # each thread used its own connection
+                connection.close()
         threads = [threading.Thread(target=worker) for _ in range(workers)]
         for thread in threads:
             thread.start()

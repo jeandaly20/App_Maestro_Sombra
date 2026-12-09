@@ -1,15 +1,3 @@
-"""
-The teacher's class plan for "Adaptar clase": Excel (.xlsx or the old .xls), Word (.docx) or a digital PDF.
-
-Every school has its own format, so nothing here depends on fixed cells: each file becomes the same
-rows of text (a sheet per Excel sheet; one "Documento" for Word and PDF), the sessions are found by
-their label ("Sesión 30", "Reto 15", "Clase 4") and each session becomes plain "label: value" text
-that the AI interprets. Before that text leaves the server, the rows that identify the school,
-the teachers or the student (institution, motto, names, signatures, dates, the current
-"Adaptación curricular" row with the student's initials) are dropped. The result is returned as a
-new Excel with only that session, adapted: the teacher's original file is not copied.
-Scanned PDFs are not accepted: their text would have to be guessed, and so would the names to drop.
-"""
 import io
 import re
 import unicodedata
@@ -25,54 +13,45 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 
 SESSION_LABEL = re.compile(r'^\s*(sesi[oó]n|reto|clase)\s*n?[º°.]?\s*\d+', re.IGNORECASE)
-# In Word paragraphs and PDF lines the label may follow another one: "Nº de sesión: Sesión 33"
 SESSION_IN_LINE = re.compile(r'(?:^|[:|·]\s*)((?:sesi[oó]n|reto)\s*n?[º°.]?\s*\d+)', re.IGNORECASE)
 TITLE_IN_LINE = re.compile(r't[ií]tulo[^:]*:\s*(.+)$', re.IGNORECASE)
-# A week heading in Word and PDF ("SEMANA 19", "Planificación · Semana 19"): short, so not a sentence
 WEEK_LABEL = re.compile(r'\bsemana\s*n?[º°.]?\s*(\d{1,2})\b', re.IGNORECASE)
 MAX_WEEK_HEADING = 60
-# Rows with these words identify people or the school, or are administrative: never sent to the AI
 PRIVATE_WORDS = ('docente', 'nombre', 'firma', 'revisado', 'aprobado', 'realizado', 'elaborado', 'unidad educativa',
                  'escuela', 'colegio', 'institucion', 'formato', 'actualiz', 'pagina', 'paralelo', 'fecha', 'periodo',
                  'ano lectivo', 'jefe de area', 'coordinacion', 'rector', 'vicerrector', 'observaciones',
                  'bibliografia', 'adaptacion curricular', 'estudiante', 'alumno:')
-# A person written with their title ("Lcda. Ximena Alvarado", "Ing. Silvia Moreira", "MSc. …"): in Word and
-# PDF the name often lands on its own line, away from the "Docente:" or "Elaborado por:" label that marks it
 TITLE_AND_NAME = re.compile(
-    # The title in any case (LCDA., Lcda.); the name, words starting with a capital letter
     r'\b(?i:lcd[oa]s?|lic|licenciad[oa]|ing|msc|mgs|mg|mgtr|dr|dra|phd|prof|profa|psic|ps|abg|tlgo|tnlgo|econ)\b'
     r'(?:\.\s*|\s+)(?:[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+\.?\s*){1,4}')
-# A plan's pedagogical part starts at its first row with one of these labels (before it: banner, motto)
 PEDAGOGICAL_WORDS = ('destreza', 'indicador', 'objetivo', 'eje', 'sesion', 'reto', 'tema', 'calentemos',
                      'inicio', 'anticipacion', 'desarrollo', 'contenido')
-# The fields every week repeats before its sessions (in Word and PDF, where weeks are not separate sheets)
 HEADER_WORDS = ('destreza', 'indicador')
-# Where a week's sessions are over in Word and PDF: the next week's heading or the signature block
 WEEK_END_WORDS = ('unidad educativa', 'revisado por', 'elaborado por', 'firma')
 URL = re.compile(r'https?://\S+')
-# Dates written as text (Word, PDF): they identify the school year and the class day
 DATE = re.compile(r'\b\d{1,2}\s*[/-]\s*\d{1,2}\s*[/-]\s*\d{2,4}\b|\b\d{1,2}\s+de\s+[a-záéíóú]+\s+del?\s+\d{4}\b'
                   r'|\b(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\b', re.IGNORECASE)
 MAX_TEXT = 7000
-MAX_WEEK_TEXT = 16000  # a whole week: two or three sessions
-MIN_PDF_TEXT = 80  # characters: less means a scanned PDF (only images)
+MAX_WEEK_TEXT = 16000
+MIN_PDF_TEXT = 80
 
 XLSX, XLS, DOCX, PDF = 'xlsx', 'xls', 'docx', 'pdf'
 EXTENSIONS = {XLSX: '.xlsx', XLS: '.xls', DOCX: '.docx', PDF: '.pdf'}
 TEXT_DOCUMENT = 'Documento'
 
 
+# ------------------------------------------------------------------------------
 class PlanError(ValueError):
-    """The file cannot be read as a class plan. The message is shown to the teacher."""
+    pass
 
 
+# ------------------------------------------------------------------------------
 def plain(text):
     text = unicodedata.normalize('NFKD', str(text or ''))
     return ''.join(c for c in text if not unicodedata.combining(c)).lower().strip()
 
 
 def plan_format(content):
-    """xlsx, xls, docx or pdf, from the file's own bytes (the extension is not trusted)."""
     if content.startswith(b'%PDF-'):
         return PDF
     if content.startswith(b'\xd0\xcf\x11\xe0'):
@@ -91,7 +70,7 @@ def plan_format(content):
 
 def _cell_text(value):
     if value is None or isinstance(value, (datetime, date)):
-        return ''  # dates identify the school year and the class day: not needed to adapt
+        return ''
     if isinstance(value, float) and value.is_integer():
         value = int(value)
     return ' '.join(str(value).split())
@@ -122,7 +101,6 @@ def _xls_sheets(content):
 
 
 def _docx_sheets(content):
-    """Paragraphs and table rows in the order they appear; merged cells repeat their text once."""
     document = Document(io.BytesIO(content))
     rows = []
     for child in document.element.body.iterchildren():
@@ -157,8 +135,8 @@ def _pdf_sheets(content):
 READERS = {XLSX: _xlsx_sheets, XLS: _xls_sheets, DOCX: _docx_sheets, PDF: _pdf_sheets}
 
 
+# ------------------------------------------------------------------------------
 def read_plan(content):
-    """[(sheet name, [(row number, [cell texts])])] for any accepted format."""
     kind = plan_format(content)
     if kind is None:
         raise PlanError('Sube la planificación en Excel (.xlsx o .xls), Word (.docx) o PDF.')
@@ -166,12 +144,11 @@ def read_plan(content):
         return list(READERS[kind](content))
     except PlanError:
         raise
-    except Exception as error:  # noqa: BLE001 - a damaged file of a known type
+    except Exception as error:  # noqa: BLE001
         raise PlanError('No se pudo leer el archivo. Verifica que no esté dañado ni protegido con contraseña.') from error
 
 
 def _session_label(texts):
-    """'Sesión 30' if this row starts a session: a cell with the label, or a line where it follows a colon."""
     label = next((text for text in texts if SESSION_LABEL.match(text)), None)
     if label:
         return label
@@ -183,7 +160,6 @@ def _session_label(texts):
 
 
 def _session_title(texts):
-    # The title is usually the value after a "Título…" label: the next cell, or after the colon in a line
     for index, text in enumerate(texts):
         if plain(text).startswith('titulo') and index + 1 < len(texts):
             return texts[index + 1].rstrip(' .')
@@ -194,17 +170,12 @@ def _session_title(texts):
 
 
 def _week_heading(texts):
-    """'Semana 19' if this row is a week heading of a Word or PDF plan."""
     joined = ' '.join(texts)
     found = WEEK_LABEL.search(joined) if len(joined) <= MAX_WEEK_HEADING else None
     return f'Semana {found.group(1)}' if found else None
 
 
 def sessions(content):
-    """
-    Every session found in the plan: [{'key', 'sheet', 'row', 'label', 'title', 'week'}]. The week is the
-    Excel sheet (one per week) or, in Word and PDF, the last "Semana N" heading before the session.
-    """
     found = []
     for sheet, rows in read_plan(content):
         sheet_sessions = []
@@ -217,8 +188,6 @@ def sessions(content):
                 sheet_sessions.append({'key': f'{sheet}|{number}', 'sheet': sheet, 'row': number,
                                        'label': label, 'title': _session_title(texts), 'week': week})
         if not sheet_sessions and len(rows) > 5:
-            # A plan without numbered sessions ("Adaptación", "Refuerzo"…): the whole sheet (or document) is
-            # one class, named after the titles its sessions do have
             titles = list(dict.fromkeys(title for _number, texts in rows if (title := _session_title(texts))))
             sheet_sessions.append({'key': f'{sheet}|0', 'sheet': sheet, 'row': 0,
                                    'label': 'Hoja completa' if sheet != TEXT_DOCUMENT else 'Documento completo',
@@ -228,12 +197,6 @@ def sessions(content):
 
 
 def weeks(found_sessions):
-    """
-    The classes the teacher chooses from: one per week (a week has one topic; its sessions are the class
-    days), with all its sessions, from the first one's row to the last one's. In Excel a week is its sheet
-    (row 0, the whole sheet); in Word and PDF, the sessions under the same "Semana N" heading. The title is
-    the topic: the titles of its sessions ("Practicamos y Relacionamos multiplicaciones").
-    """
     groups = {}
     for session in found_sessions:
         groups.setdefault((session['sheet'], session['week']), []).append(session)
@@ -265,22 +228,15 @@ def _clean(text):
 
 
 def session_text(content, sheet_name, row, last_row=None):
-    """
-    The chosen session as 'label: value' lines, without personal or school data. With last_row (a whole
-    week in Word or PDF) it runs from the session at row to the end of the session at last_row.
-    """
     rows = dict(read_plan(content))[sheet_name]
     limit = MAX_WEEK_TEXT if (last_row or not row) else MAX_TEXT
     starts = [number for number, texts in rows if _session_label(texts)]
     pedagogical = next((number for number, texts in rows
                         if any(word in plain(' '.join(texts)) for word in PEDAGOGICAL_WORDS)), 0)
     first_session = starts[0] if starts else None
-    header = (pedagogical, first_session or 10 ** 9)  # an Excel sheet is one week: its fields come first
+    header = (pedagogical, first_session or 10 ** 9)
     if sheet_name == TEXT_DOCUMENT and row:
-        # A Word or PDF document holds every week one after another: the session's week fields (skill,
-        # indicator…) are the last "Destreza / Indicador" block before it, up to that week's first session
         before = [(number, plain(' '.join(texts))) for number, texts in rows if number < row]
-        # The block starts at its "Destreza" line (the indicator usually comes right after it)
         header_start = next((number for word in HEADER_WORDS for number, text in reversed(before) if word in text),
                             None)
         if header_start is not None:
@@ -289,13 +245,12 @@ def session_text(content, sheet_name, row, last_row=None):
     last = last_row or row
     end = next((start for start in starts if start > last), None) if row else None
     if sheet_name == TEXT_DOCUMENT and row:
-        # ...and a session also ends where the next week's heading or the signatures start
         heading = next((number for number, texts in rows if number > last and
                         any(word in plain(' '.join(texts)) for word in WEEK_END_WORDS)), None)
         end = min(n for n in (end, heading) if n is not None) if (end or heading) else None
     lines = []
     for number, texts in rows:
-        shared = header[0] <= number < header[1]  # week-level fields: skill, indicator…
+        shared = header[0] <= number < header[1]
         in_session = (not row) or (row <= number and (end is None or number < end))
         if not (shared or in_session) or number < pedagogical or _is_private(texts):
             continue
@@ -303,8 +258,7 @@ def session_text(content, sheet_name, row, last_row=None):
     return '\n'.join(line for line in lines if line)[:limit]
 
 
-# ---------- The adapted class plan as a new, clean Excel ----------
-
+# ------------------------------------------------------------------------------
 TEAL, SOFT, BORDER = '00685F', 'E6F4F2', 'C9D4D2'
 COLUMNS = [('Momento', 16), ('Duración', 11), ('Lo que hace la clase', 34), ('Qué hace el docente sombra', 38),
            ('Qué hace el estudiante', 32), ('Apoyos', 30), ('Qué vigilar', 28)]
@@ -313,8 +267,8 @@ COLUMNS = [('Momento', 16), ('Duración', 11), ('Lo que hace la clase', 34), ('Q
 SHEET_NAME_FORBIDDEN = re.compile(r'[\[\]:*?/\\]')
 
 
+# ------------------------------------------------------------------------------
 def unique_sheet_name(name, used):
-    """A valid Excel sheet name (31 characters, no []:*?/\\), different from the ones already used."""
     base = SHEET_NAME_FORBIDDEN.sub(' ', name).strip()[:31] or 'Estudiante'
     candidate, number = base, 2
     while candidate.lower() in used:
@@ -325,11 +279,6 @@ def unique_sheet_name(name, used):
 
 
 def adapted_workbook(sheets):
-    """
-    Only the chosen session, adapted: one independent sheet per student, [(sheet name, data)], where data
-    holds the keyword arguments of write_class_sheet. Built from scratch so nothing of the original file
-    leaks: inside the sheet the student appears by pseudonym, with no institution or teacher names.
-    """
     workbook = openpyxl.Workbook()
     workbook.remove(workbook.active)
     used = set()
@@ -342,11 +291,6 @@ def adapted_workbook(sheets):
 
 def class_sections(*, analysis, content, subject, grade, pseudonym, condition, adaptation_grade, plan_row,
                    exercises=()):
-    """
-    The class adapted for one student, in five sections (six with the worksheet's corrections per exercise),
-    shared by the Excel, PDF and Word downloads:
-    [('fields', title, [(label, value, bold)]) or ('moments', title, [[the 7 columns]])].
-    """
     originals = {plain(m.get('name')): m.get('activities', '') for m in analysis.get('moments', [])}
     moments = [[moment.get('name', ''), moment.get('duration', ''), originals.get(plain(moment.get('name')), ''),
                 '\n'.join(f'• {action}' for action in moment.get('teacher_actions', [])),
@@ -385,12 +329,8 @@ TITLE = 'PLAN DE CLASE ADAPTADO'
 NOTE = 'Generado con Maestro Sombra. Revise y ajuste la adaptación antes de entregarla.'
 
 
+# ------------------------------------------------------------------------------
 def text_cell(sheet, row, column, value):
-    """
-    A cell that always holds text. openpyxl turns any text that starts with "=" into a formula: "= 20 caramelos"
-    (common in Mathematics) broke the file, and a text such as =HYPERLINK(...) written by the AI or pasted by the
-    teacher would run as a formula when the file is opened (formula injection).
-    """
     cell = sheet.cell(row, column, value)
     if isinstance(value, str) and value.startswith('='):
         cell.data_type = 's'
@@ -398,7 +338,6 @@ def text_cell(sheet, row, column, value):
 
 
 def write_class_sheet(sheet, **data):
-    """The class adapted for one student, in its five sections, on an Excel sheet."""
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
     side = Side(style='thin', color=BORDER)
@@ -442,7 +381,6 @@ def write_class_sheet(sheet, **data):
                 sheet.merge_cells(f'B{row}:{last}{row}')
                 for column in range(1, len(COLUMNS) + 1):
                     sheet.cell(row, column).border = border
-                # Rough height so long texts stay readable without opening each cell
                 sheet.row_dimensions[row].height = max(18, 15 * (len(str(value)) // 150 + 1))
                 row += 1
         row += 1
@@ -456,8 +394,7 @@ def write_class_sheet(sheet, **data):
 
 
 def adapted_pdf(classes):
-    """The adapted class as a landscape PDF, [(student name, data)]: one student after another."""
-    from xml.sax.saxutils import escape  # nosec B406 - only escapes text for the PDF markup; no XML is parsed
+    from xml.sax.saxutils import escape  # nosec B406
 
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
@@ -493,7 +430,6 @@ def adapted_pdf(classes):
         story.append(Paragraph(TITLE, big))
         for kind, title, rows in class_sections(**data):
             if kind == 'moments':
-                # Relative widths: wide enough for "Duración" in one line, most room for the texts
                 widths = [14, 13, 32, 36, 30, 28, 27]
                 table = Table([[para(h, label) for h, _ in COLUMNS]] + [[para(v) for v in values] for values in rows],
                               colWidths=[width * w / sum(widths) for w in widths], repeatRows=1)
@@ -513,7 +449,6 @@ def adapted_pdf(classes):
 
 
 def adapted_docx(classes):
-    """The adapted class as a landscape Word document, [(student name, data)]: one student after another."""
     from docx.enum.section import WD_ORIENT
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
@@ -578,7 +513,7 @@ def adapted_docx(classes):
     return buffer.getvalue()
 
 
-# The adapted class in the same format the teacher uploaded the plan in
+# ------------------------------------------------------------------------------
 CLASS_FORMATS = {
     'xlsx': (adapted_workbook, '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
     'pdf': (adapted_pdf, '.pdf', 'application/pdf'),
@@ -586,7 +521,7 @@ CLASS_FORMATS = {
 }
 
 
+# ------------------------------------------------------------------------------
 def adapted_class(classes, plan_format):
-    """(file bytes, extension, content type) of the adapted class in the format of the teacher's plan."""
     build, extension, content_type = CLASS_FORMATS.get(plan_format, CLASS_FORMATS['xlsx'])
     return build(classes), extension, content_type

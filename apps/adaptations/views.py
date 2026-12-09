@@ -42,8 +42,8 @@ PDF_BACKGROUNDS = {
 }
 
 
+# ------------------------------------------------------------------------------
 def own_material(request, pk):
-    # A teacher can only open their own materials; anyone else gets a 404
     return get_object_or_404(OriginalMaterial.objects.select_related('subject'), pk=pk, teacher=request.user,
                              record_status=RecordStatus.ACTIVE)
 
@@ -56,7 +56,6 @@ def own_adaptation(request, pk):
 
 
 def back_to(request, fallback):
-    """Where to return after a worksheet action: the page that sent it (e.g. its class), if it is ours."""
     target = request.POST.get('next') or request.GET.get('next') or ''
     if url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
                                        require_https=request.is_secure()):
@@ -65,7 +64,6 @@ def back_to(request, fallback):
 
 
 def figure_image_path(material, number):
-    """Storage path of a cropped original figure (1-based), or None."""
     figure_list = (material.ai_analysis or {}).get('figures', [])
     if not 1 <= number <= len(figure_list):
         return None
@@ -76,17 +74,12 @@ def figure_image_path(material, number):
 
 
 def fit_size(size, max_width=330, max_height=200):
-    """Display size (points) that keeps the proportions inside the PDF box."""
     width, height = size
     scale = min(max_width / width, max_height / height, 1.5)
     return round(width * scale), round(height * scale)
 
 
 def items_with_images(adaptation, key, *, embed=False):
-    """
-    Each concept or step (content[key]) plus the image it shows: the original figure it uses
-    (cropped from the worksheet) or a support drawn by the system. embed=True returns data: URIs for the PDF.
-    """
     material = adaptation.material
     figure_list = (material.ai_analysis or {}).get('figures', [])
     steps = []
@@ -120,8 +113,8 @@ def concepts_with_images(adaptation, *, embed=False):
     return items_with_images(adaptation, 'concepts', embed=embed)
 
 
+# ------------------------------------------------------------------------------
 class AdaptView(LoginRequiredMixin, FormView):
-    """Step 1: upload the worksheet and choose the students."""
     template_name = 'adaptations/adapt_form.html'
     form_class = AdaptMaterialForm
 
@@ -153,14 +146,13 @@ class AdaptView(LoginRequiredMixin, FormView):
         photos = (data.get('photos') or []) if data['input_type'] == InputType.PHOTO else []
         file = data.get('file') if data['input_type'] != InputType.PHOTO else (photos[0] if len(photos) == 1 else None)
         material = OriginalMaterial(
-            # Until the AI reads the worksheet's own title, it is known by its topic
             teacher=self.request.user, subject=data['subject'], title=data['topic'], topic=data['topic'],
             input_type=data['input_type'],
         )
         if file:
             material.file = file
             material.file_name = Path(file.name).name[:255]
-        elif len(photos) > 1:  # several pages travel as one PDF, in the order they were chosen
+        elif len(photos) > 1:
             material.file.save(f'{material.id}.pdf', ContentFile(figures.to_pdf(photos)), save=False)
             material.file_name = f'Fotos del cuaderno ({len(photos)} páginas)'
         if material.file:
@@ -172,8 +164,8 @@ class AdaptView(LoginRequiredMixin, FormView):
         return redirect('material_detail', pk=material.pk)
 
 
+# ------------------------------------------------------------------------------
 class MaterialDetailView(LoginRequiredMixin, TemplateView):
-    """Shows the processing status and, once processed, the original vs. adapted comparison."""
     template_name = 'adaptations/material_detail.html'
 
     def get_context_data(self, **kwargs):
@@ -185,7 +177,6 @@ class MaterialDetailView(LoginRequiredMixin, TemplateView):
             wanted = self.request.GET.get('a')
             selected = next((a for a in adaptations if str(a.pk) == wanted), None)
             if selected is None:
-                # By default, the newest version of the first student
                 first_student = adaptations[0].student_id
                 selected = [a for a in adaptations if a.student_id == first_student][-1]
         context.update({
@@ -205,25 +196,22 @@ class MaterialDetailView(LoginRequiredMixin, TemplateView):
             'is_working': material.status in services.WORKING and not services.is_interrupted(material),
             'interrupted': services.is_interrupted(material),
             'material_mismatch': material.status == MaterialStatus.ERROR and material.ai_error.startswith(ai.MATERIAL_MISMATCH),
-            # Retrying a file blocked for privacy would send nothing new: the teacher uploads another version
             'can_resume': ((material.status == MaterialStatus.ERROR or services.is_interrupted(material)) and bool(material.job)
                            and not material.ai_error.startswith(ai.PRIVACY_BLOCK)),
             'privacy_blocked': material.status == MaterialStatus.ERROR and material.ai_error.startswith(ai.PRIVACY_BLOCK),
-            # Our own PDFs carry this footer: an adapted worksheet has no original drawings to reuse
             'is_already_adapted': 'Adaptación DUA revisada por el docente' in (material.ai_analysis or {}).get('extracted_text', ''),
         })
         return context
 
 
+# ------------------------------------------------------------------------------
 def bank_cards(teacher):
-    """The bank's cards: the newest version of every worksheet, with its outcome and the class it came from."""
     adaptations = (CurricularAdaptation.objects
                    .filter(material__teacher=teacher, record_status=RecordStatus.ACTIVE,
                            material__record_status=RecordStatus.ACTIVE, student__record_status=RecordStatus.ACTIVE)
                    .select_related('material__subject', 'student', 'evaluation')
                    .prefetch_related('material__lessons')
                    .order_by('-updated_at'))
-    # One card per worksheet and student: only its newest version
     newest = {}
     for adaptation in adaptations:
         key = (adaptation.material_id, adaptation.student_id, adaptation.condition)
@@ -234,7 +222,6 @@ def bank_cards(teacher):
         evaluation = evaluation_of(card)
         card.outcome = evaluation.outcome
         card.has_draft = evaluation.status == EvaluationStatus.DRAFT and not evaluation._state.adding
-        # Made in "Adaptar clase": link back to the class, its guide and its Excel
         card.lesson = next((lesson for lesson in card.material.lessons.all()
                             if lesson.record_status == RecordStatus.ACTIVE), None)
     return cards
@@ -246,7 +233,6 @@ def bank_filters(params):
 
 
 def filter_cards(cards, filters):
-    """The cards that match the bank's filters (student, subject, classroom outcome, text)."""
     query = filters['query'].lower()
     return [
         card for card in cards
@@ -258,7 +244,6 @@ def filter_cards(cards, filters):
 
 
 def filter_lessons(lessons, filters):
-    """The bank's classes that match its filters (student, subject, text)."""
     query = filters['query'].lower()
     return [
         lesson for lesson in lessons
@@ -268,18 +253,15 @@ def filter_lessons(lessons, filters):
     ]
 
 
+# ------------------------------------------------------------------------------
 class BankView(LoginRequiredMixin, TemplateView):
-    """
-    Banco de adaptaciones, in two tabs: the adapted classes (each with its students' class and worksheet)
-    and the loose worksheets made in "Adaptar material", with their classroom outcome and filters.
-    """
     template_name = 'adaptations/bank.html'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         teacher = self.request.user
         all_cards = bank_cards(teacher)
-        cards = [card for card in all_cards if card.lesson is None]  # worksheets of a class live in the class
+        cards = [card for card in all_cards if card.lesson is None]
         lessons = [lesson for lesson in teacher_lessons(teacher) if lesson.state in ('review', 'ready')]
         tab = self.request.GET.get('vista') or ('clases' if lessons or not cards else 'materiales')
 
@@ -301,7 +283,6 @@ class BankView(LoginRequiredMixin, TemplateView):
             for adaptation in lesson.active_adaptations:
                 worksheet = adaptation.active_worksheet
                 adaptation.evaluation_outcome = evaluation_of(worksheet).outcome if worksheet else None
-        # The latest AI advice for the chosen student (or for any student)
         advised = [card.evaluation for card in all_cards
                    if (not selected_student or str(card.student_id) == selected_student)
                    and hasattr(card, 'evaluation') and card.evaluation.ai_recommendation]
@@ -317,9 +298,8 @@ class BankView(LoginRequiredMixin, TemplateView):
         return context
 
 
+# ------------------------------------------------------------------------------
 class BankZipView(LoginRequiredMixin, View):
-    """"Descargar todo" in the bank's loose materials: the worksheets shown with its filters, a folder per student."""
-
     def get(self, request):
         loose = [card for card in bank_cards(request.user) if card.lesson is None]
         shown = filter_cards(loose, bank_filters(request.GET))
@@ -334,50 +314,44 @@ class BankZipView(LoginRequiredMixin, View):
         return zip_response(buffer.getvalue(), f'banco-de-adaptaciones-{timezone.localdate():%Y-%m-%d}.zip')
 
 
+# ------------------------------------------------------------------------------
 def evaluation_of(adaptation):
-    """The saved evaluation, or an empty one (pending) if the teacher has not evaluated yet."""
     try:
         return adaptation.evaluation
     except Evaluation.DoesNotExist:
         return Evaluation(adaptation=adaptation)
 
 
+# ------------------------------------------------------------------------------
 class MaterialStatusView(LoginRequiredMixin, View):
-    """Polled by the page while the AI works."""
-
     def get(self, request, pk):
         material = own_material(request, pk)
-        # An interrupted job is reported as stopped, so the page reloads and offers "Reintentar"
         status = MaterialStatus.ERROR if services.is_interrupted(material) else material.status
         return JsonResponse({'status': status, 'label': material.get_status_display(), 'error': material.ai_error,
                              'progress': material.progress})
 
 
+# ------------------------------------------------------------------------------
 class MaterialResumeView(LoginRequiredMixin, View):
-    """'Reintentar' after the AI failed (Google overloaded): keeps what was done and continues."""
-
     def post(self, request, pk):
         material = own_material(request, pk)
-        # resume_material reserves the row (ERROR or interrupted) with one UPDATE: a second click starts nothing
         if services.resume_material(material):
             logger.info('Material %s resumed by teacher=%s', material.pk, request.user.pk)
         return redirect('material_detail', pk=material.pk)
 
 
+# ------------------------------------------------------------------------------
 class LessonResumeView(LoginRequiredMixin, View):
-    """'Reintentar' a class that stopped: the pages, the plan and the students already done are kept."""
-
     def post(self, request, pk):
         lesson = own_lesson(request, pk)
-        if services.resume_lesson(lesson):  # reserved with one UPDATE: two clicks start a single job
+        if services.resume_lesson(lesson):
             logger.info('Lesson %s resumed by teacher=%s', lesson.pk, request.user.pk)
             return redirect('lesson_detail', pk=lesson.pk)
         return redirect('lesson_setup', pk=lesson.pk)
 
 
+# ------------------------------------------------------------------------------
 class MaterialRetryView(LoginRequiredMixin, View):
-    """After a "does not match the subject or topic" stop, the teacher says the worksheet is right: adapt it."""
-
     def post(self, request, pk):
         material = own_material(request, pk)
         if material.status != MaterialStatus.ERROR or not material.ai_error.startswith(ai.MATERIAL_MISMATCH):
@@ -389,9 +363,8 @@ class MaterialRetryView(LoginRequiredMixin, View):
         return redirect('material_detail', pk=material.pk)
 
 
+# ------------------------------------------------------------------------------
 class MaterialFileView(LoginRequiredMixin, View):
-    """Serves the original worksheet only to its owner (uploaded files are never public)."""
-
     def get(self, request, pk):
         material = own_material(request, pk)
         if not material.file:
@@ -401,9 +374,8 @@ class MaterialFileView(LoginRequiredMixin, View):
         return response
 
 
+# ------------------------------------------------------------------------------
 class MaterialFigureView(LoginRequiredMixin, View):
-    """Serves one cropped figure of the original worksheet, only to its owner."""
-
     def get(self, request, pk, number):
         material = own_material(request, pk)
         path = figure_image_path(material, number)
@@ -414,9 +386,8 @@ class MaterialFigureView(LoginRequiredMixin, View):
         return response
 
 
+# ------------------------------------------------------------------------------
 class AdaptationActionView(LoginRequiredMixin, View):
-    """Approve, change the color filter or regenerate a simpler version."""
-
     def post(self, request, pk):
         adaptation = own_adaptation(request, pk)
         action = request.POST.get('action')
@@ -433,7 +404,6 @@ class AdaptationActionView(LoginRequiredMixin, View):
                 return JsonResponse({'ok': True})
         elif action == 'regenerate':
             try:
-                # No free text from the request reaches the AI (it used to carry the classroom observation)
                 target = services.regenerate(adaptation, simplify=True)
                 messages.success(request, f'Se generó la versión {target.version}, más simplificada.')
             except ai.AIError as error:
@@ -441,9 +411,8 @@ class AdaptationActionView(LoginRequiredMixin, View):
         return redirect(back_to(request, f"{reverse('material_detail', args=[adaptation.material_id])}?a={target.pk}"))
 
 
+# ------------------------------------------------------------------------------
 class AdaptationDeleteView(LoginRequiredMixin, View):
-    """Removes a worksheet (all its versions) from the bank: logical delete, the history stays in the DB."""
-
     def post(self, request, pk):
         adaptation = own_adaptation(request, pk)
         services.delete_worksheet(adaptation)
@@ -452,11 +421,10 @@ class AdaptationDeleteView(LoginRequiredMixin, View):
         return redirect('bank')
 
 
+# ------------------------------------------------------------------------------
 class AdaptationEditView(LoginRequiredMixin, TemplateView):
-    """'Ajustar manualmente': the teacher corrects the texts the AI wrote."""
     template_name = 'adaptations/adaptation_edit.html'
     TEXT_FIELDS = ['title', 'subtitle', 'intro', 'learning_goal', 'closing_message', 'active_break', 'finish_signal']
-    # worked_example (intellectual disability) and concrete_support (dyscalculia) come from nee_modules
     STEP_FIELDS = ['title', 'instruction', 'hint', 'visual_support', 'figure_description', 'worked_example',
                    'concrete_support']
     CONCEPT_FIELDS = ['title', 'explanation', 'example']
@@ -510,12 +478,8 @@ class AdaptationEditView(LoginRequiredMixin, TemplateView):
         return redirect(back_to(request, f"{reverse('material_detail', args=[adaptation.material_id])}?a={adaptation.pk}"))
 
 
+# ------------------------------------------------------------------------------
 def register_pdf_fonts():
-    """
-    Registers Atkinson Hyperlegible (high-legibility font) for the printable worksheets.
-    Done directly in ReportLab: xhtml2pdf's @font-face copies fonts to temporary files
-    that Windows keeps locked.
-    """
     if 'Atkinson' in pdfmetrics.getRegisteredFontNames():
         return
     pdfmetrics.registerFont(TTFont('Atkinson', finders.find('fonts/AtkinsonHyperlegible-Regular.ttf')))
@@ -528,7 +492,6 @@ def register_pdf_fonts():
 
 
 def worksheet_pdf(adaptation):
-    """The printable worksheet as PDF bytes (None if it could not be built); marks it as exported."""
     html = render_to_string('adaptations/adaptation_pdf.html', {
         'adaptation': adaptation,
         'content': adaptation.content,
@@ -551,8 +514,8 @@ def worksheet_pdf(adaptation):
 FILE_NAME_FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
+# ------------------------------------------------------------------------------
 def file_name(text):
-    """Text usable as a file or folder name on Windows, macOS and Linux."""
     return ' '.join(FILE_NAME_FORBIDDEN.sub(' ', text).split()).strip(' .')[:80] or 'archivo'
 
 
@@ -560,8 +523,8 @@ PENDING_NOTE = ('La ficha de {name} ({code}) todavía está en revisión. Ábrel
                 'apruébala; después vuelve a descargar todo para que aparezca aquí en PDF.\n')
 
 
+# ------------------------------------------------------------------------------
 def add_worksheet(archive, folder, adaptation):
-    """The approved worksheet as PDF in the student's folder, or a note if it still needs approval."""
     name = adaptation.student.name
     if adaptation.status == AdaptationStatus.IN_REVIEW:
         archive.writestr(f'{folder}/Ficha pendiente de aprobar - {file_name(adaptation.title)}.txt',
@@ -579,9 +542,8 @@ def zip_response(archive_bytes, name):
     return response
 
 
+# ------------------------------------------------------------------------------
 class AdaptationPdfView(LoginRequiredMixin, View):
-    """Accessible printable worksheet. Only available after the teacher approves it."""
-
     def get(self, request, pk):
         adaptation = own_adaptation(request, pk)
         if adaptation.status == AdaptationStatus.IN_REVIEW:
@@ -597,19 +559,13 @@ class AdaptationPdfView(LoginRequiredMixin, View):
         return response
 
 
-# ---------- "Adaptar clase": the whole class, from the teacher's plan ----------
-
+# ------------------------------------------------------------------------------
 def own_lesson(request, pk):
     return get_object_or_404(LessonPlan.objects.select_related('subject', 'material'), pk=pk,
                              teacher=request.user, record_status=RecordStatus.ACTIVE)
 
 
 def teacher_lessons(teacher):
-    """
-    The teacher's classes, newest first, each with: the students it was adapted for (active_adaptations),
-    how many are fully reviewed (ready_count), its state (state, state_label, is_finished) and the page
-    where the teacher continues (continue_url).
-    """
     lessons = list(LessonPlan.objects.filter(teacher=teacher, record_status=RecordStatus.ACTIVE)
                    .select_related('subject')
                    .prefetch_related('adaptations__student', 'adaptations__worksheet'))
@@ -635,8 +591,8 @@ def teacher_lessons(teacher):
     return lessons
 
 
+# ------------------------------------------------------------------------------
 class LessonUploadView(LoginRequiredMixin, FormView):
-    """Step 1: the class plan in Excel. Above it, the classes not finished yet, to continue them."""
     template_name = 'adaptations/lesson_upload.html'
     form_class = LessonUploadForm
 
@@ -648,8 +604,6 @@ class LessonUploadView(LoginRequiredMixin, FormView):
     def form_valid(self, form):
         upload = form.cleaned_data['plan_file']
         name = Path(upload.name).name[:255]
-        # Uploading the same plan again replaces the earlier uploads never configured (nothing was done
-        # with them), so "Mis clases en curso" does not show the same file twice
         for earlier in LessonPlan.objects.filter(teacher=self.request.user, plan_file_name=name, material__isnull=True,
                                                  status=MaterialStatus.PENDING, record_status=RecordStatus.ACTIVE):
             services.delete_lesson(earlier)
@@ -660,8 +614,8 @@ class LessonUploadView(LoginRequiredMixin, FormView):
         return redirect('lesson_setup', pk=lesson.pk)
 
 
+# ------------------------------------------------------------------------------
 class LessonSetupView(LoginRequiredMixin, FormView):
-    """Step 2: which session, its book pages, the optional guide and the students."""
     template_name = 'adaptations/lesson_setup.html'
     form_class = LessonSetupForm
 
@@ -669,7 +623,6 @@ class LessonSetupView(LoginRequiredMixin, FormView):
         if request.user.is_authenticated:
             self.lesson = own_lesson(request, kwargs['pk'])
             if not self.lesson.plan_file:
-                # Already adapted: its plan file was deleted, so a new class starts with a new upload
                 messages.info(request, 'Esa clase ya fue adaptada. Sube tu planificación para adaptar otra.')
                 return redirect('lesson_upload')
             with self.lesson.plan_file.open('rb') as plan:
@@ -709,7 +662,7 @@ class LessonSetupView(LoginRequiredMixin, FormView):
         material.full_clean()
         material.save()
         if lesson.material_id:
-            services.discard_material(lesson.material)  # a retry: the pages of the failed attempt go
+            services.discard_material(lesson.material)
         if lesson.guide_file:
             lesson.guide_file.delete(save=False)
         if data['guide_files']:
@@ -723,22 +676,19 @@ class LessonSetupView(LoginRequiredMixin, FormView):
         lesson.status = MaterialStatus.PENDING
         lesson.save()
         logger.info('Lesson %s (%s) sent to the AI by teacher=%s', lesson.pk, lesson.session_label, self.request.user.pk)
-        lesson.adaptations.all().delete()  # a new attempt from this form starts clean
+        lesson.adaptations.all().delete()
         services.start_lesson_processing(lesson, form.requests(), form.chosen_adjustments(),
                                          data.get('adaptation_grade') or '', not data.get('skip_topic_check'))
         return redirect('lesson_detail', pk=lesson.pk)
 
 
+# ------------------------------------------------------------------------------
 def lesson_step_url(lesson_id, adaptation_id, step):
     return f"{reverse('lesson_detail', args=[lesson_id])}?a={adaptation_id}&paso={step}"
 
 
+# ------------------------------------------------------------------------------
 class LessonDetailView(LoginRequiredMixin, TemplateView):
-    """
-    The class review, one screen at a time for each student: step 1, the adapted class as it will be in
-    the Excel (editable); step 2, the worksheet; then the next student. When all are approved, the
-    final screen offers the whole class as a ZIP. ?siguiente=1 jumps to the first thing still pending.
-    """
     template_name = 'adaptations/lesson_detail.html'
 
     def adaptations(self, lesson):
@@ -772,14 +722,13 @@ class LessonDetailView(LoginRequiredMixin, TemplateView):
             if step not in ('1', '2'):
                 step = '2' if selected and selected.is_class_approved else '1'
             if step == '2' and selected and not selected.is_class_approved:
-                step = '1'  # the worksheet comes after the class
+                step = '1'
         worksheet = selected.active_worksheet if selected else None
         context.update({
             'lesson': lesson, 'analysis': lesson.analysis or {}, 'adaptations': adaptations, 'selected': selected,
             'step': step if selected else 'listo', 'all_ready': all_ready,
             'is_working': lesson.status in services.WORKING and not services.is_interrupted(lesson),
             'interrupted': services.is_interrupted(lesson),
-            # Google overloaded (not pages of another topic): the class can continue from where it stopped
             'can_resume': ((lesson.status == MaterialStatus.ERROR or services.is_interrupted(lesson)) and bool(lesson.plan_file)
                            and not lesson.ai_error.startswith(ai.TOPIC_MISMATCH)
                            and ai.PRIVACY_BLOCK not in lesson.ai_error
@@ -792,7 +741,6 @@ class LessonDetailView(LoginRequiredMixin, TemplateView):
             'worksheet': worksheet,
             'concepts': concepts_with_images(worksheet) if worksheet and step == '2' else [],
             'steps': steps_with_images(worksheet) if worksheet and step == '2' else [],
-            # Worksheet actions come back to step 2; approving it moves on to whatever is pending
             'next_url': lesson_step_url(lesson.pk, selected.pk, 2) if selected else '',
             'approve_next_url': (f"{reverse('lesson_detail', args=[lesson.pk])}?siguiente=1&de={selected.pk}"
                                  if selected else ''),
@@ -800,8 +748,8 @@ class LessonDetailView(LoginRequiredMixin, TemplateView):
         return context
 
 
+# ------------------------------------------------------------------------------
 def class_moments(lesson, adaptation):
-    """The adapted moments next to what the whole class does in each one (as in the Excel)."""
     originals = {lesson_plan.plain(m.get('name')): m.get('activities', '')
                  for m in (lesson.analysis or {}).get('moments', [])}
     return [dict(moment, class_activities=originals.get(lesson_plan.plain(moment.get('name')), ''),
@@ -814,9 +762,8 @@ def lines(text):
     return [line.strip(' •-\t') for line in (text or '').splitlines() if line.strip(' •-\t')]
 
 
+# ------------------------------------------------------------------------------
 class LessonSaveView(LoginRequiredMixin, View):
-    """Step 1: the teacher's corrections to the adapted class (what goes in the Excel), and its approval."""
-
     def post(self, request, pk):
         adaptation = get_object_or_404(
             LessonAdaptation, pk=pk, lesson__teacher=request.user, lesson__record_status=RecordStatus.ACTIVE,
@@ -858,36 +805,33 @@ class LessonSaveView(LoginRequiredMixin, View):
         return redirect(lesson_step_url(adaptation.lesson_id, adaptation.pk, 1))
 
 
+# ------------------------------------------------------------------------------
 class LessonDeleteView(LoginRequiredMixin, View):
-    """Removes an adapted class with its worksheets and stored files: logical delete."""
-
     def post(self, request, pk):
         lesson = own_lesson(request, pk)
         services.delete_lesson(lesson)
         logger.info('Lesson %s deleted by teacher=%s', lesson.pk, request.user.pk)
         messages.success(request, 'Se eliminó la clase adaptada y sus fichas.')
-        # Back to the screen it was deleted from ("Mis clases en curso", the bank); from the class itself,
-        # whose page no longer exists, to "Adaptar clase"
         return redirect(back_to(request, reverse('lesson_upload')))
 
 
+# ------------------------------------------------------------------------------
 class LessonStatusView(LoginRequiredMixin, View):
     def get(self, request, pk):
         lesson = own_lesson(request, pk)
-        status = MaterialStatus.ERROR if services.is_interrupted(lesson) else lesson.status  # see MaterialStatusView
+        status = MaterialStatus.ERROR if services.is_interrupted(lesson) else lesson.status
         return JsonResponse({'status': status, 'label': lesson.get_status_display(), 'error': lesson.ai_error,
                              'progress': lesson.progress})
 
 
+# ------------------------------------------------------------------------------
 def plan_row_text(adaptation):
-    """The "Adaptación curricular" text. The student appears by pseudonym, added here: the AI never sees it."""
     grade = GRADE_NUMBERS[adaptation.grade]
     actions = ' / '.join(adaptation.content.get('plan_row', []))
     return f'Para el estudiante {adaptation.student.pseudonym} (Grado {grade}) {actions}'
 
 
 def class_sheet(adaptation):
-    """(student name, data) of one student's adapted class, for lesson_plan.adapted_class."""
     lesson = adaptation.lesson
     return adaptation.student.name, {
         'analysis': lesson.analysis or {}, 'content': adaptation.content, 'subject': lesson.subject.name,
@@ -898,12 +842,8 @@ def class_sheet(adaptation):
     }
 
 
+# ------------------------------------------------------------------------------
 class LessonExcelView(LoginRequiredMixin, View):
-    """
-    Only the chosen session, adapted for the student, as a new file without personal or school data, in the
-    format the teacher uploaded the plan in: Excel, PDF or Word.
-    """
-
     def get(self, request, pk):
         adaptation = get_object_or_404(
             LessonAdaptation.objects.select_related('lesson__subject', 'student'), pk=pk,
@@ -920,13 +860,8 @@ class LessonExcelView(LoginRequiredMixin, View):
         return response
 
 
+# ------------------------------------------------------------------------------
 class LessonZipView(LoginRequiredMixin, View):
-    """
-    "Descargar todo": one folder per student with their adapted class (in the plan's format: Excel, PDF or
-    Word) and their worksheet (PDF).
-    Only once every class and worksheet is approved. Built in memory for the class's teacher; nothing is stored.
-    """
-
     def get(self, request, pk):
         lesson = own_lesson(request, pk)
         adaptations = list(lesson.adaptations.filter(record_status=RecordStatus.ACTIVE)
@@ -953,4 +888,3 @@ class LessonZipView(LoginRequiredMixin, View):
                         archive.writestr(f'{name}/Ficha - {name}.pdf', pdf)
         logger.info('Lesson %s downloaded as ZIP by teacher=%s', lesson.pk, request.user.pk)
         return zip_response(buffer.getvalue(), f'clase-adaptada-{slugify(session)}.zip')
-

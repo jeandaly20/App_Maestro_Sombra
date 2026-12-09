@@ -1,23 +1,3 @@
-"""
-Task 4: the learning follow-up of each student, built only from the teacher's final classroom evaluations.
-
-Everything here is descriptive and runs in this server. It never sends anything to the AI: the history, its
-summaries and its recommendations are shown to the teacher only (the AI keeps receiving what Task 3.1
-authorizes). It does not diagnose, predict or rank students, and it does not say that a support caused a result.
-
-Design decisions (documented thresholds, not statistical tests):
-- MIN_FOR_TREND = 3. With one evaluation there is no evolution; two only show a difference between two
-  moments. From three comparable evaluations the system describes the direction of the registered values,
-  always as "evolución observada", never as a demonstrated improvement.
-- REPEATED = 2. "Reiterado" means it was registered in at least two evaluations, the smallest number that
-  is not a single event. It triggers a recommendation to review, never a conclusion.
-- Activities are compared inside the same subject (all its classes): each week usually works another skill
-  (destreza), so comparing by skill would rarely reach three evaluations. Each group lists its classes and their
-  skills, and the note reminds that the topic and difficulty change between classes. Different subjects are
-  never mixed into a general result.
-- Every indicator uses its own fixed scale (models.py of evaluations); a value that was not registered is
-  left out, never filled in.
-"""
 import hashlib
 import re
 import unicodedata
@@ -41,8 +21,8 @@ OBSERVED_NOTE = ('Evolución observada: describe los valores registrados por el 
                  'permite atribuir el cambio a un apoyo: otros factores (el tema, el día, la dificultad de la '
                  'actividad) también influyen.')
 
-# Each indicator, its scale in order (lowest first) and how to read the order. The order only places the
-# registered values on a line for the chart and the description; it is not a score of the student.
+
+# ------------------------------------------------------------------------------
 INDICATORS = OrderedDict([
     ('goal_attainment', {'label': 'Logro del objetivo', 'order': list(GoalAttainment.values),
                          'choices': GoalAttainment, 'rises': 'más cercanos o por encima de lo esperado',
@@ -68,6 +48,7 @@ OVERLOAD_SIGNS = {Overload.MILD, Overload.EVIDENT}
 SUPPORT_LABELS = dict(SUPPORT_CHOICES)
 
 
+# ------------------------------------------------------------------------------
 def normalized(text):
     text = unicodedata.normalize('NFKD', str(text or '')).encode('ascii', 'ignore').decode().lower()
     return re.sub(r'[^a-z0-9]+', ' ', text).strip()
@@ -81,11 +62,9 @@ def short_hash(*parts):
     return hashlib.sha256('|'.join(str(p) for p in parts).encode()).hexdigest()[:16]
 
 
-# ---------- One evaluated activity ----------
-
+# ------------------------------------------------------------------------------
 @dataclass
 class Entry:
-    """One final evaluation, with what can be shown in the history. The observation is never copied here."""
     evaluation_id: str
     adaptation_id: str
     code: str
@@ -122,7 +101,6 @@ class Entry:
 
     @property
     def comparison_key(self):
-        """Activities are compared within one subject: all its classes, whatever their skill or topic."""
         return (self.subject_code, 'subject', self.subject_code)
 
     @property
@@ -131,12 +109,11 @@ class Entry:
 
     @property
     def comparison_phrase(self):
-        """For the recommendations: 'de esta asignatura'."""
         return 'de esta asignatura'
 
 
+# ------------------------------------------------------------------------------
 def valid_evaluations(student):
-    """Only final, active evaluations of this student's worksheets (drafts and discarded records are left out)."""
     return (Evaluation.objects
             .filter(adaptation__student=student, status=EvaluationStatus.FINAL, record_status=RecordStatus.ACTIVE)
             .select_related('adaptation__material__subject', 'adaptation__source_adaptation')
@@ -145,14 +122,12 @@ def valid_evaluations(student):
 
 
 def _lesson_contexts(student):
-    """{material id: the adapted class built on that material}: where the curricular objective and skill live."""
     lessons = (LessonAdaptation.objects.filter(student=student, lesson__material__isnull=False)
                .select_related('lesson').order_by('created_at'))
     return {item.lesson.material_id: item for item in lessons}
 
 
 def _suggested(content):
-    """Supports the relevance engine suggested for this worksheet (stored with it): suggestions, not applied."""
     relevance = (content or {}).get('relevance') or {}
     labels = [item['label'] for item in relevance.get('relevant_supports', []) if item.get('label')]
     labels += [item['label'] for item in relevance.get('udl_suggestions', []) if item.get('pertinent') and item.get('label')]
@@ -190,32 +165,24 @@ def entry_of(evaluation, lessons):
 
 
 def week_of(entry):
-    """The school week of the class ('Semana 21 · ...' -> 21), or None when its topic does not say it."""
     week = re.search(r'semana\s*(\d+)', entry.topic or '', re.IGNORECASE)
     return int(week.group(1)) if week else None
 
 
 def in_class_order(entries):
-    """
-    The classes in the order they were taught: by week when every one of them says its week (a teacher may evaluate
-    several weeks on the same day, in any order), otherwise by the date each evaluation was registered.
-    """
     if entries and all(week_of(e) is not None for e in entries):
         return sorted(entries, key=lambda e: (week_of(e), e.date))
     return entries
 
 
 def history(student, subject_code=''):
-    """The student's evaluated activities in class order (in_class_order), optionally of one subject."""
     lessons = _lesson_contexts(student)
     entries = [entry_of(evaluation, lessons) for evaluation in valid_evaluations(student)]
     return in_class_order([e for e in entries if not subject_code or e.subject_code == subject_code])
 
 
-# ---------- Descriptive analysis ----------
-
+# ------------------------------------------------------------------------------
 def distribution(entries, name):
-    """How many evaluations registered each level of one indicator, plus those that did not register it."""
     choices = INDICATORS[name]['choices']
     counts = Counter(e.values[name] for e in entries)
     rows = [{'value': value, 'label': choices(value).label, 'count': counts.get(value, 0)}
@@ -224,10 +191,6 @@ def distribution(entries, name):
 
 
 def describe_series(entries, name):
-    """
-    The observed evolution of one indicator over comparable activities, using only the evaluations that
-    registered it. Below MIN_FOR_TREND it says so instead of describing a direction.
-    """
     order = INDICATORS[name]['order']
     points = [(e, order.index(e.values[name])) for e in entries if e.values[name] in order]
     result = {'indicator': name, 'label': INDICATORS[name]['label'], 'count': len(points),
@@ -252,10 +215,6 @@ def describe_series(entries, name):
 
 
 def comparable_groups(entries):
-    """
-    The activities that can be compared: all the classes of one subject. A group with a single activity is
-    shown on its own, without any trend.
-    """
     groups = OrderedDict()
     for entry in entries:
         groups.setdefault(entry.comparison_key, []).append(entry)
@@ -274,7 +233,6 @@ def comparable_groups(entries):
 
 
 def supports_summary(entries):
-    """Suggested, built into the worksheet, applied in class and judged useful: four different things."""
     def counted(attribute):
         counter = Counter(label for e in entries for label in getattr(e, attribute))
         return [{'label': label, 'count': count} for label, count in counter.most_common()]
@@ -298,7 +256,6 @@ def overload_summary(entries):
 
 
 def insufficient_areas(entries, subjects):
-    """What the data cannot tell yet: subjects with few evaluations and indicators left unregistered."""
     areas = []
     for code, name in subjects:
         items = [e for e in entries if e.subject_code == code]
@@ -318,7 +275,6 @@ def insufficient_areas(entries, subjects):
 
 
 def svg(number):
-    """A coordinate for the SVG with a decimal point (the Spanish locale would print a comma)."""
     return f'{number:.1f}'
 
 
@@ -327,18 +283,13 @@ TREND_LABELS = {'up': 'Mejora observada', 'down': 'Retroceso observado', 'stable
                 'variable': 'Variable'}
 
 
+# ------------------------------------------------------------------------------
 def point_name(entry):
-    """The label under a point: the week of the class ('Sem. 21') or, without it, the date."""
     week = week_of(entry)
     return f'Sem. {week}' if week is not None else entry.date.strftime('%d/%m')
 
 
 def chart(entries):
-    """
-    The achievement chart of ONE subject: only evaluations that registered the goal attainment, in their own
-    order. Nothing is interpolated; the others are listed apart. Bands mark below, at and above what was expected,
-    the line joins the real points and each point shows its value.
-    """
     plotted = [e for e in entries if e.goal_score is not None]
     width, height, left, right, top, bottom = 900, 250, 200, 40, 26, 52
     plot_bottom = height - bottom
@@ -374,8 +325,7 @@ def chart(entries):
             'not_plotted': [e for e in entries if e.goal_score is None]}
 
 
-# ---------- Deterministic recommendations ----------
-
+# ------------------------------------------------------------------------------
 def _recommendation(key, text, reason, evidence, entries, limitations, subject=''):
     return {'key': key, 'text': text, 'reason': reason, 'evidence': evidence,
             'activities': [{'code': e.code, 'date': e.date, 'topic': e.topic, 'adaptation_id': e.adaptation_id}
@@ -385,11 +335,6 @@ def _recommendation(key, text, reason, evidence, entries, limitations, subject='
 
 
 def recommendations(entries, subjects):
-    """
-    Recommendations for the teacher to review, derived from the registered values by fixed rules. Each one
-    carries its evidence, the related activities, its reason and its limits. None of them changes the
-    profile, suggests a diagnosis or credits a support with a result.
-    """
     result = []
     for code, name in subjects:
         items = [e for e in entries if e.subject_code == code]
@@ -437,7 +382,6 @@ def recommendations(entries, subjects):
             + (f' y marcado como útil en {useful}.' if useful else '; no se marcó como útil en ninguna.'),
             ', '.join(e.code for e in related), related,
             'Que un apoyo se haya aplicado no demuestra que haya causado los resultados de esas actividades.'))
-    # A newer version exists (the regeneration was made) but no evaluation of it has been finished
     evaluated = {e.code for e in entries}
     unevaluated = [e for e in entries if e.regeneration_requested and e.regenerated_codes
                    and not set(e.regenerated_codes) & evaluated]
@@ -452,7 +396,6 @@ def recommendations(entries, subjects):
 
 
 def with_reviews(student, items):
-    """Marks each recommendation as pending, or with the teacher's decision while its evidence is the same."""
     reviews = {review.key: review for review in RecommendationReview.objects.filter(student=student)}
     for item in items:
         review = reviews.get(item['key'])
@@ -462,10 +405,8 @@ def with_reviews(student, items):
     return items
 
 
-# ---------- Everything for the panel ----------
-
+# ------------------------------------------------------------------------------
 def progress(student, subject_code=''):
-    """The data of the "Historial de aprendizaje" panel. Works with no evaluations at all."""
     everything = history(student)
     subjects = list(OrderedDict((e.subject_code, e.subject_name) for e in everything).items())
     chosen = [s for s in subjects if s[0] == subject_code] if subject_code else subjects
@@ -490,19 +431,13 @@ def progress(student, subject_code=''):
     }
 
 
-# ---------- Before a new adaptation (local only) ----------
-
+# ------------------------------------------------------------------------------
 def adaptation_context(student, subject_code, *, skill='', topic=''):
-    """
-    A short local summary of the student's related history, shown to the teacher next to a new adaptation.
-    It is stored with the adaptation for the review screen and is NEVER part of what the AI receives.
-    Related means the same subject, and all of them are comparable (see comparison_key).
-    """
     entries = history(student, subject_code)
     if not entries:
         return {'count': 0, 'related': [], 'recommendations': [], 'note': LOCAL_ONLY,
                 'message': 'Sin evaluaciones anteriores en esta materia.'}
-    target = (subject_code, 'subject', subject_code)  # the same rule as the history (comparison_key)
+    target = (subject_code, 'subject', subject_code)
     related = [{'code': e.code, 'date': e.date.isoformat(), 'topic': e.topic, 'comparable': e.comparison_key == target,
                 'goal': e.labels['goal_attainment'], 'comprehension': e.labels['comprehension'],
                 'support': e.labels['autonomy_level'], 'overload': e.labels['overload'],

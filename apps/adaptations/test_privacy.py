@@ -1,7 +1,3 @@
-"""
-Task 3.1: privacy check of documents before they reach Gemini, and the individual consent for the profile.
-Gemini is simulated; made-up people and documents built in memory (no real data, no external calls).
-"""
 import base64
 import io
 from datetime import date
@@ -34,6 +30,7 @@ CEDULA = '0912345678'
 EMAIL = 'zoila.q@correo.com'
 
 
+# ------------------------------------------------------------------------------
 def docx_bytes():
     document = Document()
     document.core_properties.author = 'Otra Persona Autora'
@@ -83,6 +80,7 @@ def black_pixels(image):
 CLEAN_LESSON = ['1. Reparte 12 caramelos entre 3 ninos.', '2. Calcula 24 x 3.', '3. Compara 1/2 y 1/4.']
 
 
+# ------------------------------------------------------------------------------
 class DocumentInspectionTests(TestCase):
     def test_01_text_without_identifiers(self):
         result = privacy.inspect_text('Subraya los sustantivos: perro, mesa y Quito. En 1492 llegó Colón.')
@@ -96,7 +94,7 @@ class DocumentInspectionTests(TestCase):
         for private in ('Zoila', 'Quintanilla', 'María Pérez'):
             self.assertNotIn(private, result.text)
         self.assertIn('lee el cuento', result.text)
-        self.assertNotIn('Zoila', result.message)  # the message never repeats the data
+        self.assertNotIn('Zoila', result.message)
 
     def test_03_text_with_identification_numbers(self):
         result = privacy.inspect_text(f'Cédula: {CEDULA}. RUC 0912345678001. Pasaporte: AB123456. Llamar al 0991234567.')
@@ -109,8 +107,8 @@ class DocumentInspectionTests(TestCase):
         self.assertEqual(result.status, privacy.DEPURADO)
         for private in (NAME, CEDULA, EMAIL, 'Otra Persona Autora'):
             self.assertNotIn(private, result.text)
-        self.assertIn('Escribe tres sustantivos comunes.', result.text)  # body and tables are kept
-        self.assertEqual(result.images, [])  # only the cleaned text is sent, never the Word itself
+        self.assertIn('Escribe tres sustantivos comunes.', result.text)
+        self.assertEqual(result.images, [])
         self.assertEqual(result.findings['metadatos'], 1)
 
     def test_05_digital_pdf_is_cleaned_and_redacted(self):
@@ -122,8 +120,8 @@ class DocumentInspectionTests(TestCase):
         self.assertIn('Calcula 24 x 3.', result.text)
         self.assertEqual(len(result.images), 1)
         clean = privacy.inspect_file(pdf_bytes(CLEAN_LESSON))
-        self.assertGreater(black_pixels(result.images[0]), black_pixels(clean.images[0]) + 500)  # covered boxes
-        self.assertEqual(result.findings['imagenes'], 1)  # the embedded photo was blanked out
+        self.assertGreater(black_pixels(result.images[0]), black_pixels(clean.images[0]) + 500)
+        self.assertEqual(result.findings['imagenes'], 1)
 
     def test_06_scanned_pdf_is_blocked(self):
         result = privacy.inspect_file(scanned_pdf_bytes(), names=[NAME])
@@ -132,7 +130,6 @@ class DocumentInspectionTests(TestCase):
         self.assertIn('escaneado', result.message)
 
     def test_07_a_photo_that_cannot_be_checked_is_blocked(self):
-        # Without the local reader a photo cannot be checked for the students' full names, so it is not sent
         with mock.patch('apps.students.documents.tesseract', return_value=None):
             result = privacy.inspect_file(jpeg_bytes(), names=[NAME])
         self.assertEqual(result.status, privacy.BLOQUEADO)
@@ -157,6 +154,7 @@ class DocumentInspectionTests(TestCase):
         self.assertNotIn('fallo interno', result.message)
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False)
 class PrivacyInTheAdaptationFlowTests(TestCase):
     @classmethod
@@ -172,7 +170,6 @@ class PrivacyInTheAdaptationFlowTests(TestCase):
         cls.math = Subject.objects.get(code='MAT')
 
     def tearDown(self):
-        # The database is rolled back after each test, the files on disk are not: delete them here
         from . import figures
         for material in OriginalMaterial.objects.filter(teacher=self.teacher):
             figures.delete_figures(material)
@@ -240,10 +237,10 @@ class PrivacyInTheAdaptationFlowTests(TestCase):
             services.process_material(material.pk, [(self.student.pk, self.student.conditions)], {self.student.pk: []})
         material.refresh_from_db()
         self.assertEqual(material.status, MaterialStatus.PROCESSED, material.ai_error)
-        self.assertEqual(len(sent), 1)  # one redacted page image rendered here: no metadata, photo blanked out
-        self.assertNotIn(base64.b64encode(raw).decode()[:300], sent[0])  # the original file never leaves
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn(base64.b64encode(raw).decode()[:300], sent[0])
         page = Image.open(io.BytesIO(base64.b64decode(sent[0])))
-        self.assertGreater(black_pixels(page), 300)  # the name is covered in what was sent
+        self.assertGreater(black_pixels(page), 300)
 
     def test_17_material_adaptation_works_with_a_word_file(self):
         material = self.material(docx_bytes(), input_type='WORD', name='guia.docx')
@@ -285,4 +282,4 @@ class PrivacyInTheAdaptationFlowTests(TestCase):
                 self.assertNotIn('Perfil pedagógico del estudiante', hidden['ai_prompt'])
                 self.assertIn('Perfil pedagógico del estudiante (categorías', shared['ai_prompt'])
                 for text in profile.values():
-                    self.assertNotIn(text, shared['ai_prompt'])  # never the teacher's words, even when allowed
+                    self.assertNotIn(text, shared['ai_prompt'])

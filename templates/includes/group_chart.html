@@ -1,7 +1,4 @@
-{% comment %}
-One indicator of the group's history: a line per student over the shared classes (group_progress.chart).
-Usage: {% include "includes/group_chart.html" with chart=chart %}
-{% endcomment %}{% load l10n %}{% localize off %}
+{% load l10n %}{% localize off %}
 <svg class="group-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
      aria-label="{{ chart.title }} por clase: {% for line in chart.lines %}{{ line.student.name }}: {% for p in line.points %}{{ p.label }}{% if not forloop.last %}, {% endif %}{% empty %}sin datos{% endfor %}{% if not forloop.last %}; {% endif %}{% endfor %}">
     {% for band in chart.bands %}

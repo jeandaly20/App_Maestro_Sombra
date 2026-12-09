@@ -1,8 +1,3 @@
-"""
-Backups (ISO/IEC 27001, control 8.13): folder, retention, cleanup on failure and a safe restore. pg_dump and
-pg_restore are simulated here; the real round trip (backup and restore of the test database with the same rows)
-was checked by hand. Temporary folders only.
-"""
 import tempfile
 import zipfile
 from datetime import datetime
@@ -16,12 +11,13 @@ from django.test import SimpleTestCase, override_settings
 from apps.core import backup
 
 
+# ------------------------------------------------------------------------------
 def fake_pg_dump(command, env):
-    # Writes the file pg_dump would write, and checks the password never travels on the command line
     assert env['PGPASSWORD'] not in [part for part in command if part] or not env['PGPASSWORD']
     Path(command[command.index('-f') + 1]).write_bytes(b'PGDMP-prueba')
 
 
+# ------------------------------------------------------------------------------
 class BackupTests(SimpleTestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

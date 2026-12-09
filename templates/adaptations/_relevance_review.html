@@ -1,8 +1,3 @@
-{% comment %}
-The pedagogical relevance of an adaptation, for the teacher's review: the AI's justification of each adjustment,
-the automatic checks (they never validate it) and the local analysis of the student's NEE and profile.
-"data" is the adaptation content (worksheet or class).
-{% endcomment %}
 {% with history=data.learning_history %}
 {% if history %}
 <details class="relevance-review learning-history"{% if history.recommendations %} open{% endif %}>

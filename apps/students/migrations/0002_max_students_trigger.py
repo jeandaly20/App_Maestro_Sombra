@@ -1,11 +1,8 @@
 from django.db import migrations
 
-# The "max 3 students per teacher" rule is also enforced in PostgreSQL,
-# so it holds even when data does not come through Django forms.
 CREATE = """
 CREATE OR REPLACE FUNCTION fn_max_students_per_teacher() RETURNS trigger AS $$
 BEGIN
-    -- Lock the teacher row so two simultaneous inserts cannot exceed the limit
     PERFORM 1 FROM accounts_teacher WHERE id = NEW.teacher_id FOR UPDATE;
     IF (SELECT COUNT(*) FROM students_student
         WHERE teacher_id = NEW.teacher_id AND id <> NEW.id) >= 3 THEN
@@ -28,7 +25,6 @@ DROP FUNCTION IF EXISTS fn_max_students_per_teacher();
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ('students', '0001_initial'),
     ]

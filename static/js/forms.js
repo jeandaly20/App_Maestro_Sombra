@@ -1,9 +1,6 @@
-// Form helpers: show password, strength meter and confirmation check.
 'use strict';
 
-// "Volver": goes back to the previous page of the app, so the teacher lands where they were (with the same
-// filters and scroll). It follows its own link instead (the page's parent) when there is no such page: opened
-// directly or from another site, coming from the sign-in, or the same page reloaded after a form error.
+// ------------------------------------------------------------------------------
 document.addEventListener('click', (event) => {
     const link = event.target.closest('[data-back]');
     if (!link || event.defaultPrevented || event.button !== 0
@@ -12,7 +9,7 @@ document.addEventListener('click', (event) => {
     try {
         previous = new URL(document.referrer);
     } catch (error) {
-        return;  // no previous page: the link's own address
+        return;
     }
     const here = new URL(window.location.href);
     const fromApp = previous.origin === here.origin && !previous.pathname.startsWith('/cuenta/');
@@ -23,14 +20,13 @@ document.addEventListener('click', (event) => {
     }
 });
 
-// A file the previous action prepared (the report of an evaluation just finished) downloads by itself, once
+// ------------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
     const download = document.querySelector('[data-auto-download]');
     if (download) window.location.assign(download.href);
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-    // "Eye" button to show or hide the password
     document.querySelectorAll('[data-toggle-password]').forEach((button) => {
         const input = document.getElementById(button.dataset.togglePassword);
         if (!input) return;
@@ -43,7 +39,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Password strength meter (same rules the server validates)
     const meter = document.querySelector('[data-strength-meter]');
     if (meter) {
         const input = document.getElementById(meter.dataset.strengthMeter);
@@ -74,7 +69,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Immediate warning when the confirmation does not match
     document.querySelectorAll('input[data-confirm]').forEach((confirmation) => {
         const original = document.getElementById(confirmation.dataset.confirm);
         const validate = () => {
@@ -85,14 +79,12 @@ document.addEventListener('DOMContentLoaded', () => {
         original.addEventListener('input', validate);
     });
 
-    // Actions that remove something (a student's leave, deleting an adaptation) ask first
     document.querySelectorAll('form[data-confirm]').forEach((form) => {
         form.addEventListener('submit', (event) => {
             if (!window.confirm(form.dataset.confirm)) event.preventDefault();
         });
     });
 
-    // Sidebar on mobile. Open, it covers the "Menú" button, so it closes with its X, a tap outside it or Esc
     const menuButton = document.querySelector('[data-open-menu]');
     const sidebar = document.getElementById('sidebar');
     if (menuButton && sidebar) {
@@ -114,13 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-// ---------- Work in progress survives a reload, a lost connection or a power cut ----------
-// A form marked data-draft keeps what the teacher typed or chose in this browser (localStorage) while it is not
-// confirmed by the server: after a reload, a power cut or a send that failed without internet, it is put back
-// with a notice and can be discarded. To protect the minors' data it is tied to the teacher's account (another
-// teacher on the same computer never sees it), it expires after DRAFT_HOURS and it is removed when the server
-// confirms the form and when the teacher signs out. Files cannot be put back by a browser: the notice asks for
-// them again. Without internet the form is not sent (the work stays here) and leaving with changes asks first.
+// ------------------------------------------------------------------------------
 const DRAFT_PREFIX = 'draft:';
 const DRAFT_HOURS = 12;
 const DRAFT_SKIPPED = ['file', 'password', 'hidden', 'submit', 'button', 'reset'];
@@ -132,7 +118,7 @@ function draftStore() {
         store.removeItem(`${DRAFT_PREFIX}test`);
         return store;
     } catch (error) {
-        return null;  // private mode or blocked storage: the form works as before
+        return null;
     }
 }
 
@@ -189,7 +175,6 @@ function applyDraft(form, values) {
             field.value = saved;
             changed = true;
         }
-        // The page's own scripts (tabs, rules per student, age...) react as if the teacher did it
         if (changed) {
             field.dispatchEvent(new Event('input', { bubbles: true }));
             field.dispatchEvent(new Event('change', { bubbles: true }));
@@ -228,9 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!store) return;
     const user = document.body.dataset.user || 'anonimo';
     const here = window.location.pathname;
-    // The server answered the last send of this page: a message (saved, error) or the errors of a field
     const answered = Boolean(document.querySelector('[data-server-message], .field__error'));
-    // Old drafts expire; a sent draft of another page means the server took it and moved on
     draftKeys(store).forEach((key) => {
         const draft = readDraft(store, key);
         const expired = !draft || Date.now() - (draft.savedAt || 0) > DRAFT_HOURS * 3600000;
@@ -251,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
             window.location.reload();
         };
         if (saved && saved.sent && answered) {
-            store.removeItem(key);  // the server received it: the page shows its answer
+            store.removeItem(key);
         } else if (saved && saved.values && JSON.stringify(saved.values) !== initial) {
             applyDraft(form, saved.values);
             dirty = true;
@@ -281,11 +264,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.defaultPrevented) return;
             leaving = true;
             window.clearTimeout(timer);
-            save(true);  // kept until the server answers: if the send is cut, the next visit puts it back
+            save(true);
         });
         form.draftIsDirty = () => dirty || hasFiles(form);
     });
-    // Leaving with changes not sent (or files chosen) asks first; sending the form or discarding does not
     window.addEventListener('beforeunload', (event) => {
         if (leaving || !forms.some((form) => form.draftIsDirty())) return;
         event.preventDefault();
@@ -293,8 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// Without internet a form is not sent: the work stays in the page (and in its draft) until the connection returns.
-// In the capture phase, so no other script (a "working…" overlay, a disabled button) starts first.
+// ------------------------------------------------------------------------------
 document.addEventListener('submit', (event) => {
     const form = event.target;
     if (navigator.onLine !== false || form.matches('form[action$="/cuenta/salir/"]')) return;
@@ -309,7 +290,7 @@ document.addEventListener('submit', (event) => {
     }, { once: true });
 }, true);
 
-// Signing out removes every draft kept in this browser
+// ------------------------------------------------------------------------------
 document.addEventListener('submit', (event) => {
     if (!event.target.matches('form[action$="/cuenta/salir/"]')) return;
     const store = draftStore();

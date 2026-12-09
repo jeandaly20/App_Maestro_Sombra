@@ -1,6 +1,3 @@
-"""
-Task 4.1: privacy of the recommendations made after a classroom evaluation. Gemini is simulated; made-up students.
-"""
 from datetime import date
 
 from unittest import mock
@@ -30,9 +27,8 @@ PROFILE_TEXT = 'Le cuesta mantener la atención en actividades largas.'
 ALL_TREATMENTS = [Treatment.INTERNAL, Treatment.AI_ADAPTATION, Treatment.AI_EVALUATION]
 
 
+# ------------------------------------------------------------------------------
 class RecordingGemini(FakeGemini):
-    """Records every request; answers the evaluation advice too (or fails with `error`)."""
-
     def __init__(self, error=None):
         super().__init__()
         self.error = error
@@ -46,6 +42,7 @@ class RecordingGemini(FakeGemini):
         return super().__call__(system, parts, schema)
 
 
+# ------------------------------------------------------------------------------
 @override_settings(DIAGNOSIS_DOCUMENT_REQUIRED=False, AI_EVALUATION_TRANSFER_ENABLED=True)
 class EvaluationPrivacyTests(TestCase):
     @classmethod
@@ -57,8 +54,6 @@ class EvaluationPrivacyTests(TestCase):
                               conditions=['ADHD'], diagnosis_source='IN_EVALUATION', learning_barriers=PROFILE_TEXT)
         cls.student.save()
         cls.language = Subject.objects.get(code='LEN')
-
-    # ---------- helpers ----------
 
     def worksheet(self, topic='El sustantivo', student=None):
         material = OriginalMaterial.objects.create(
@@ -95,7 +90,6 @@ class EvaluationPrivacyTests(TestCase):
         return response, fake
 
     def adapted(self):
-        """A worksheet made by the (simulated) AI, so it can be regenerated."""
         material = OriginalMaterial.objects.create(teacher=self.teacher, subject=self.language, title='Sustantivos',
                                                    topic='Sustantivos del cuento', input_type='TEXT',
                                                    input_text='1. Subraya. 2. Escribe. 3. Lee. 4. Clasifica. 5. Explica.')
@@ -103,8 +97,6 @@ class EvaluationPrivacyTests(TestCase):
         with mock.patch.object(ai, 'generate_json', RecordingGemini()):
             adaptation_services.process_material(material.pk, [(self.student.pk, ['ADHD'])], {self.student.pk: []})
         return material.adaptations.get()
-
-    # ---------- 1-5: the authorization ----------
 
     def test_01_without_ai_authorization(self):
         evaluation = self.evaluation(observation=OBS_NAME)
@@ -123,7 +115,7 @@ class EvaluationPrivacyTests(TestCase):
         self.assertEqual((evaluation.recommendation_source, evaluation.recommendation_note), ('AI', ''))
         self.assertEqual(evaluation.ai_recommendation, 'Recomendación de prueba generada por la IA.')
         self.assertIn('Nivel de apoyo: Apoyo frecuente', fake.everything())
-        self.assertTrue(evaluation.local_recommendations)  # the local ones are prepared as well
+        self.assertTrue(evaluation.local_recommendations)
 
     def test_03_revoked_authorization(self):
         self.consent(status=ConsentStatus.REVOKED, revoked_at=timezone.now())
@@ -145,14 +137,11 @@ class EvaluationPrivacyTests(TestCase):
         evaluation = self.evaluation()
         self.assertEqual(self.recommend(evaluation).requests, [])
         self.assertEqual(evaluation.recommendation_source, 'LOCAL')
-        # And a valid one is not enough while the system setting is off (its default)
         self.consent()
         with self.settings(AI_EVALUATION_TRANSFER_ENABLED=False):
             evaluation = self.evaluation()
             self.assertEqual(self.recommend(evaluation).requests, [])
         self.assertEqual(evaluation.recommendation_note, services.REASONS[services.DISABLED])
-
-    # ---------- 6-11: what the AI may receive ----------
 
     def test_06_observation_with_a_personal_name(self):
         self.consent()
@@ -201,8 +190,6 @@ class EvaluationPrivacyTests(TestCase):
                         self.student.pseudonym, 'metilfenidato'):
             self.assertNotIn(private, sent)
 
-    # ---------- 12-15: local recommendations, their origin and saving without the AI ----------
-
     @override_settings(AI_EVALUATION_TRANSFER_ENABLED=False)
     def test_12_local_recommendations_without_gemini(self):
         evaluation = self.evaluation(supports_applied=['pausas'], supports_useful=['pausas'])
@@ -211,7 +198,7 @@ class EvaluationPrivacyTests(TestCase):
         evaluation.refresh_from_db()
         texts = [item['text'] for item in evaluation.local_recommendations]
         self.assertTrue(texts[0].startswith('Conviene revisar la claridad de las instrucciones y comprobar la comprensión'))
-        self.assertIn('«Vas a aprender a reconocer sustantivos»', texts[0])  # the activity's objective
+        self.assertIn('«Vas a aprender a reconocer sustantivos»', texts[0])
         self.assertIn('El docente puede valorar una organización de la actividad en segmentos más breves.', texts)
         self.assertIn('Se registró «Pausas programadas» como útil durante la actividad. Conviene valorar su pertinencia '
                       'en futuras actividades similares.', texts)
@@ -224,7 +211,7 @@ class EvaluationPrivacyTests(TestCase):
                                 autonomy_level='OCCASIONAL_SUPPORT')
         items = local_recommendations.recommend(evaluation)
         self.assertEqual([item['text'] for item in items], [local_recommendations.INSUFFICIENT])
-        self.assertNotIn('Logro', items[0]['basis'])  # an answer that was not given is not made up
+        self.assertNotIn('Logro', items[0]['basis'])
         self.assertNotIn('Sobrecarga', items[0]['basis'])
 
     def test_14_the_origin_of_each_recommendation_is_shown(self):
@@ -256,18 +243,15 @@ class EvaluationPrivacyTests(TestCase):
                          ('LOCAL', services.REASONS[services.AI_ERROR]))
         self.assertEqual(len(fake.requests), 1)
 
-    # ---------- 16-18: regeneration and errors ----------
-
     def test_16_regeneration_without_unauthorized_observations(self):
         adaptation = self.adapted()
         response, fake = self.finish(adaptation, observation=OBS_FAMILY, regeneration_requested='on',
                                      supports_note=NOTE)
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(adaptation.material.adaptations.count(), 2)  # the new version was made
+        self.assertEqual(adaptation.material.adaptations.count(), 2)
         sent = fake.everything()
         for private in ('abuela', 'padre', 'voz alta', 'Indicadores registrados en el aula', 'Apoyo frecuente'):
             self.assertNotIn(private, sent)
-        # The bank's button no longer carries the observation, and free text posted to it is ignored
         self.client.force_login(self.teacher)
         self.assertNotIn('abuela', self.client.get(reverse('bank')).content.decode())
         other = RecordingGemini()
@@ -285,27 +269,25 @@ class EvaluationPrivacyTests(TestCase):
         sent = fake.everything()
         self.assertIn('Indicadores registrados en el aula', sent)
         self.assertIn('Nivel de apoyo: Apoyo frecuente', sent)
-        self.assertIn('REGENERACIÓN', sent)  # simpler version of the same worksheet, objectives kept
+        self.assertIn('REGENERACIÓN', sent)
         self.assertNotIn('metilfenidato', sent)
 
     def test_18_errors_of_the_gemini_service(self):
         self.consent()
         for error in (ai.AIError('Saturado'), RuntimeError('fallo inesperado'), TimeoutError()):
             evaluation = self.evaluation()
-            self.recommend(evaluation, error=error)  # never raises
+            self.recommend(evaluation, error=error)
             self.assertEqual(evaluation.recommendation_source, 'LOCAL')
             self.assertEqual(evaluation.recommendation_note, services.REASONS[services.AI_ERROR])
             self.assertTrue(evaluation.local_recommendations)
-
-    # ---------- 19-22: records, access, logs and the history ----------
 
     def test_19_previous_evaluations_are_kept(self):
         before = timezone.now()
         evaluation = self.evaluation(observation=OBS_NAME, ai_recommendation='Recomendación anterior de la IA.',
                                      recommended_at=before)
         self.assertEqual((evaluation.recommendation_source, evaluation.local_recommendations), ('', []))
-        self.recommend(evaluation)  # now without authorization
-        self.assertEqual(evaluation.ai_recommendation, 'Recomendación anterior de la IA.')  # not modified nor deleted
+        self.recommend(evaluation)
+        self.assertEqual(evaluation.ai_recommendation, 'Recomendación anterior de la IA.')
         self.assertEqual(evaluation.recommended_at, before)
         self.assertEqual((evaluation.goal_attainment, evaluation.comprehension, evaluation.observation),
                          ('LESS', 'DIFFICULTY', OBS_NAME))

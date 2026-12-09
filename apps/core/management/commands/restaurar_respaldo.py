@@ -1,9 +1,3 @@
-"""
-python manage.py restaurar_respaldo <carpeta del respaldo> --confirmar
-
-Puts the database and the uploaded files back as they were in a backup made by respaldar_base. It replaces the
-current data, so it refuses to run without --confirmar. Stop the server before restoring.
-"""
 import logging
 from pathlib import Path
 
@@ -14,6 +8,7 @@ from apps.core import backup
 logger = logging.getLogger('maestro_sombra')
 
 
+# ------------------------------------------------------------------------------
 class Command(BaseCommand):
     help = 'Restaura la base de datos y los archivos desde un respaldo (reemplaza los datos actuales).'
 

@@ -14,12 +14,11 @@ from .signals import masked_email
 logger = logging.getLogger('maestro_sombra')
 
 MAX_FAILED_ATTEMPTS = 5
-# Failed sign-ins from one address with ANY e-mail: stops trying one password on many accounts (password
-# spraying), which the per-account limit does not see. High enough for a school's shared connection.
 MAX_FAILED_PER_IP = 20
 LOCKOUT_MINUTES = 15
 
 
+# ------------------------------------------------------------------------------
 def _attempts_key(email, ip):
     return f'login-attempts:{(email or "").strip().lower()}:{ip}'
 
@@ -28,11 +27,8 @@ def _ip_key(ip):
     return f'login-attempts-ip:{ip}'
 
 
+# ------------------------------------------------------------------------------
 class LoginForm(AccessibleFormMixin, AuthenticationForm):
-    """
-    Email and password sign-in (ISO/IEC 27001, control 8.5). After 5 failed attempts that email is locked for
-    15 minutes from that address, and after 20 failed attempts with any email, the whole address is.
-    """
     username = forms.EmailField(
         label='Correo electrónico',
         widget=forms.EmailInput(attrs={
@@ -75,11 +71,11 @@ class LoginForm(AccessibleFormMixin, AuthenticationForm):
             for counter in (key, ip_key):
                 cache.set(counter, cache.get(counter, 0) + 1, LOCKOUT_MINUTES * 60)
             raise
-        # Only this account's counter: signing in to one's own account must not clear the address's failures
         cache.delete(key)
         return data
 
 
+# ------------------------------------------------------------------------------
 class RegisterForm(AccessibleFormMixin, forms.ModelForm):
     password1 = forms.CharField(
         label='Contraseña segura',
@@ -141,7 +137,6 @@ class RegisterForm(AccessibleFormMixin, forms.ModelForm):
 
     def _post_clean(self):
         super()._post_clean()
-        # Checks the password against the settings rules (length, common, similar to the email)
         password = self.cleaned_data.get('password1')
         if password:
             try:
@@ -159,6 +154,7 @@ class RegisterForm(AccessibleFormMixin, forms.ModelForm):
         return teacher
 
 
+# ------------------------------------------------------------------------------
 class PasswordResetRequestForm(AccessibleFormMixin, PasswordResetForm):
     email = forms.EmailField(
         label='Correo electrónico',
@@ -166,6 +162,7 @@ class PasswordResetRequestForm(AccessibleFormMixin, PasswordResetForm):
     )
 
 
+# ------------------------------------------------------------------------------
 class NewPasswordForm(AccessibleFormMixin, SetPasswordForm):
     new_password1 = forms.CharField(
         label='Nueva contraseña',

@@ -1,5 +1,3 @@
-/* The group's history: a line per student over the shared classes (Inicio and "Historial del grupo") */
-
 .group-chart {
     display: block;
     width: 100%;
@@ -53,7 +51,7 @@
     .group-chart__line { animation: none; stroke-dashoffset: 0; }
 }
 
-/* Legend: each student with the color of the line, and the trend of the goal */
+/* ------------------------------------------------------------------------------ */
 .group-legend {
     display: flex;
     flex-wrap: wrap;
@@ -91,7 +89,7 @@
 
 .group-note { color: var(--color-text-muted); font-size: 0.85rem; text-align: center; margin: var(--space-sm) auto 0; max-width: 70ch; }
 
-/* Summary table of the group's history */
+/* ------------------------------------------------------------------------------ */
 .table-scroll { overflow-x: auto; }
 .group-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 .group-table th, .group-table td { padding: 0.75rem; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: middle; }
