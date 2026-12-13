@@ -264,6 +264,51 @@ class ResumeTests(ResumeBase):
         book.refresh_from_db()
         self.assertEqual(hashlib.sha256(default_storage.open(book.file.name).read()).hexdigest(), digest)
         self.assertFalse(lesson.plan_file)
+        student = Student.objects.filter(teacher=self.teacher).first()
+        self.check_the_adapt_page_lists_the_materials_in_progress(student)
+        self.check_only_a_failed_material_of_ones_own_can_be_deleted(student)
+
+    def open_material(self, status, students, **extra):
+        material = OriginalMaterial.objects.create(
+            teacher=self.teacher, subject=self.science, title=f'Guía {status}', topic='Plantas', input_type='TEXT',
+            input_text='1. Observa.', status=status,
+            job=services.job([(s.pk, list(s.conditions)) for s in students], {}), **extra)
+        return material
+
+    def check_the_adapt_page_lists_the_materials_in_progress(self, student):
+        working = self.open_material(MaterialStatus.PROCESSING, [student])
+        failed = self.open_material(MaterialStatus.ERROR, [student], ai_error=ai.OVERLOADED)
+        reviewed = self.open_material(MaterialStatus.PROCESSED, [student])
+        adaptation = CurricularAdaptation.objects.create(material=reviewed, student=student, condition='ADHD',
+                                                         conditions=['ADHD'], title='Ficha', content={})
+        lost = self.open_material(MaterialStatus.PROCESSING, [student])
+        OriginalMaterial.objects.filter(pk=lost.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+        in_class, _requests = self.lesson([student])
+        self.client.force_login(self.teacher)
+        page = self.client.get(reverse('adapt'))
+        self.assertContains(page, 'Mis materiales en curso')
+        self.assertEqual({m.pk: (m.state, m.can_delete, m.student_names) for m in page.context['open_materials']}, {
+            working.pk: ('working', False, [student.name]), failed.pk: ('error', True, [student.name]),
+            reviewed.pk: ('review', False, [student.name]), lost.pk: ('error', True, [student.name]),
+        })
+        self.assertContains(page, f'{reverse("material_detail", args=[reviewed.pk])}?a={adaptation.pk}')
+        self.assertNotIn(in_class.material_id, [m.pk for m in page.context['open_materials']])
+        CurricularAdaptation.objects.filter(pk=adaptation.pk).update(status='APPROVED')
+        self.assertNotIn(reviewed.pk, [m.pk for m in self.client.get(reverse('adapt')).context['open_materials']])
+
+    def check_only_a_failed_material_of_ones_own_can_be_deleted(self, student):
+        working = self.open_material(MaterialStatus.PROCESSING, [student])
+        failed = self.open_material(MaterialStatus.ERROR, [student], ai_error=ai.OVERLOADED)
+        other = Teacher.objects.create_user('otra.reanudar@maestrosombra.test', None, full_name='Otra Docente',
+                                            accepted_terms=True, terms_accepted_at=timezone.now())
+        self.client.force_login(other)
+        self.assertNotContains(self.client.get(reverse('adapt')), 'Mis materiales en curso')
+        self.assertEqual(self.client.post(reverse('material_delete', args=[failed.pk])).status_code, 404)
+        self.client.force_login(self.teacher)
+        for material in (working, failed):
+            self.client.post(reverse('material_delete', args=[material.pk]))
+            material.refresh_from_db()
+        self.assertEqual((working.record_status, failed.record_status), ('ACTIVE', 'INACTIVE'))
 
     def test_16_resuming_keeps_the_privacy_controls(self):
         (first, second), lesson, requests = self.interrupted()

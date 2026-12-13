@@ -19,6 +19,7 @@ urlpatterns = [
     path('material/<uuid:pk>/estado/', views.MaterialStatusView.as_view(), name='material_status'),
     path('material/<uuid:pk>/adaptar-igual/', views.MaterialRetryView.as_view(), name='material_retry'),
     path('material/<uuid:pk>/reintentar/', views.MaterialResumeView.as_view(), name='material_resume'),
+    path('material/<uuid:pk>/eliminar/', views.MaterialDeleteView.as_view(), name='material_delete'),
     path('material/<uuid:pk>/archivo/', views.MaterialFileView.as_view(), name='material_file'),
     path('material/<uuid:pk>/figura/<int:number>/', views.MaterialFigureView.as_view(), name='material_figure'),
     path('adaptacion/<uuid:pk>/accion/', views.AdaptationActionView.as_view(), name='adaptation_action'),

@@ -114,6 +114,46 @@ def concepts_with_images(adaptation, *, embed=False):
 
 
 # ------------------------------------------------------------------------------
+def can_delete_material(material):
+    return ((material.status == MaterialStatus.ERROR or services.is_interrupted(material))
+            and not material.adaptations.filter(record_status=RecordStatus.ACTIVE).exists()
+            and not material.lessons.filter(record_status=RecordStatus.ACTIVE).exists())
+
+
+def teacher_open_materials(teacher):
+    names = {student.pk: student.name for student in teacher.students.filter(record_status=RecordStatus.ACTIVE)}
+    in_lessons = LessonPlan.objects.filter(teacher=teacher, record_status=RecordStatus.ACTIVE, material__isnull=False)
+    materials = (OriginalMaterial.objects.filter(teacher=teacher, record_status=RecordStatus.ACTIVE)
+                 .exclude(pk__in=in_lessons.values('material_id'))
+                 .select_related('subject').prefetch_related('adaptations').order_by('-created_at'))
+    found = []
+    for material in materials:
+        newest = {}
+        for adaptation in sorted(material.adaptations.all(), key=lambda a: a.version):
+            if adaptation.record_status == RecordStatus.ACTIVE and adaptation.student_id in names:
+                newest[adaptation.student_id] = adaptation
+        in_review = [a for a in newest.values() if a.status == AdaptationStatus.IN_REVIEW]
+        material.continue_url = reverse('material_detail', args=[material.pk])
+        if services.is_interrupted(material):
+            material.state, material.state_label = 'error', 'Se interrumpió'
+        elif material.status in services.WORKING:
+            material.state, material.state_label = 'working', 'La IA está trabajando'
+        elif material.status == MaterialStatus.ERROR:
+            material.state, material.state_label = 'error', 'No se pudo adaptar'
+        elif in_review:
+            material.state = 'review'
+            material.state_label = f'En revisión ({len(newest) - len(in_review)} de {len(newest)} listos)'
+            material.continue_url += f'?a={in_review[0].pk}'
+        else:
+            continue
+        requested = [student_id for student_id, _conditions in services.job_requests(material.job)] or list(newest)
+        material.student_names = [names[student_id] for student_id in requested if student_id in names]
+        material.can_delete = can_delete_material(material)
+        found.append(material)
+    return found
+
+
+# ------------------------------------------------------------------------------
 class AdaptView(LoginRequiredMixin, FormView):
     template_name = 'adaptations/adapt_form.html'
     form_class = AdaptMaterialForm
@@ -134,6 +174,7 @@ class AdaptView(LoginRequiredMixin, FormView):
         form = context['form']
         context.update({
             'accept_by_type': ACCEPT_BY_TYPE, 'max_photos': MAX_WORKSHEET_PHOTOS,
+            'open_materials': teacher_open_materials(self.request.user),
             'student_options': [
                 {'option': option, 'student': form.student_objects[option.data['value']]}
                 for option in form['students']
@@ -338,6 +379,19 @@ class MaterialResumeView(LoginRequiredMixin, View):
         if services.resume_material(material):
             logger.info('Material %s resumed by teacher=%s', material.pk, request.user.pk)
         return redirect('material_detail', pk=material.pk)
+
+
+# ------------------------------------------------------------------------------
+class MaterialDeleteView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        material = own_material(request, pk)
+        if not can_delete_material(material):
+            messages.error(request, 'Este material no se puede eliminar mientras se procesa o si ya tiene adaptaciones.')
+            return redirect('adapt')
+        services.discard_material(material)
+        logger.info('Material %s deleted by teacher=%s', material.pk, request.user.pk)
+        messages.success(request, 'Se eliminó el material.')
+        return redirect('adapt')
 
 
 # ------------------------------------------------------------------------------

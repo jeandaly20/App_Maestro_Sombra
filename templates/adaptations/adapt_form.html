@@ -25,6 +25,31 @@
     <span class="button button--secondary">Adaptar clase<span class="icon" aria-hidden="true">arrow_forward</span></span>
 </a>
 
+{% if open_materials %}
+<section class="card open-lessons" aria-labelledby="open-materials-title">
+    <h2 id="open-materials-title" class="adapt-section__title"><span class="icon" aria-hidden="true">pending_actions</span>Mis materiales en curso</h2>
+    <p class="field__help">Materiales que empezaste y todavía no terminas. Continúa donde te quedaste.</p>
+    <ul class="open-lessons__list">
+        {% for material in open_materials %}
+        <li class="open-lesson">
+            <div class="open-lesson__text">
+                <strong>{{ material.title }}</strong>
+                <span>{{ material.subject.name }} · {{ material.created_at|date:"j M Y, H:i" }}{% if material.student_names %} · {{ material.student_names|join:", " }}{% endif %}</span>
+            </div>
+            <span class="open-lesson__state open-lesson__state--{{ material.state }}">{{ material.state_label }}</span>
+            <a class="button button--primary" href="{{ material.continue_url }}"><span class="icon" aria-hidden="true">arrow_forward</span>Continuar</a>
+            {% if material.can_delete %}
+            <form method="post" action="{% url 'material_delete' material.pk %}" data-confirm="¿Eliminar este material? Se quita el archivo que subiste.">
+                {% csrf_token %}
+                <button type="submit" class="button button--ghost" aria-label="Eliminar el material {{ material.title }}"><span class="icon" aria-hidden="true">delete</span></button>
+            </form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
 {% if not student_options %}
     <div class="card empty-state">
         <span class="icon" aria-hidden="true">person_add</span>
