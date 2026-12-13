@@ -63,8 +63,11 @@ def pdf_plan():
 # ------------------------------------------------------------------------------
 class PlanFormatTests(SimpleTestCase):
     def test_a_word_plan_is_read_session_by_session(self):
-        found = lesson_plan.sessions(word_plan())
+        plan = word_plan()
+        found = lesson_plan.sessions(plan)
         self.assertEqual([s['title'] for s in found], [title for _, title in SESSIONS])
+        with mock.patch.object(lesson_plan, 'READERS', {}):
+            self.assertEqual(lesson_plan.sessions(plan), found)
 
     def test_a_digital_pdf_plan_is_read_session_by_session(self):
         found = lesson_plan.sessions(pdf_plan())

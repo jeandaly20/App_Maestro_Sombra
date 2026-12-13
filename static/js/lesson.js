@@ -8,7 +8,10 @@ document.addEventListener('DOMContentLoaded', () => {
         form.addEventListener('submit', () => {
             const button = form.querySelector('[data-submit]');
             button.disabled = true;
-            button.textContent = 'Subiendo la clase…';
+            button.textContent = form.dataset.busy || 'Subiendo la clase…';
+        });
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) window.location.reload();
         });
     }
 

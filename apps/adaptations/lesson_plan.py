@@ -3,6 +3,7 @@ import re
 import unicodedata
 import zipfile
 from datetime import date, datetime
+from functools import lru_cache
 
 import openpyxl
 import openpyxl.utils
@@ -136,6 +137,7 @@ READERS = {XLSX: _xlsx_sheets, XLS: _xls_sheets, DOCX: _docx_sheets, PDF: _pdf_s
 
 
 # ------------------------------------------------------------------------------
+@lru_cache(maxsize=4)
 def read_plan(content):
     kind = plan_format(content)
     if kind is None:

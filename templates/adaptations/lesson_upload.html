@@ -2,6 +2,7 @@
 
 {% block title %}Adaptar clase{% endblock %}
 {% block styles %}{{ block.super }}<link rel="stylesheet" href="{% asset 'css/adapt.css' %}">{% endblock %}
+{% block scripts %}<script src="{% asset 'js/lesson.js' %}" defer></script>{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -36,14 +37,14 @@
 </section>
 {% endif %}
 
-<form method="post" enctype="multipart/form-data" novalidate class="card adapt-section">
+<form method="post" enctype="multipart/form-data" novalidate class="card adapt-section" data-lesson-form data-busy="Leyendo la planificación…">
     {% csrf_token %}
     <h2 class="adapt-section__title"><span class="icon" aria-hidden="true">table_view</span>Planificación de la clase</h2>
     {% include "includes/field.html" with field=form.plan_file icon="upload_file" %}
     <p class="field__help">Acepta Excel (.xlsx o .xls), Word (.docx) y PDF hecho desde la computadora; un PDF escaneado no se puede leer. Si la tienes en Excel o Word, súbela así: un PDF desordena las tablas y la IA recibe la clase menos completa. Puede tener varias semanas y varias sesiones. Del archivo solo se usan los datos pedagógicos de la clase que elijas: los nombres de la institución, de los docentes y de los estudiantes no se envían a la IA.</p>
     <div class="adapt-actions">
         <p><span class="icon" aria-hidden="true">lock</span>El archivo se guarda solo para ti, para devolverte tu planificación con la adaptación.</p>
-        <button type="submit" class="button button--primary button--large"><span class="icon" aria-hidden="true">arrow_forward</span>Continuar</button>
+        <button type="submit" class="button button--primary button--large" data-submit><span class="icon" aria-hidden="true">arrow_forward</span>Continuar</button>
     </div>
 </form>
 {% endblock %}
