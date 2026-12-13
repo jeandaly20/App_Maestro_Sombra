@@ -211,7 +211,7 @@ class StudentForm(AccessibleFormMixin, forms.ModelForm):
 
 
 # ------------------------------------------------------------------------------
-class StudentConsentForm(forms.ModelForm):
+class StudentConsentForm(AccessibleFormMixin, forms.ModelForm):
     treatments = forms.MultipleChoiceField(label='Tratamientos que autoriza', choices=Treatment.choices,
                                            widget=forms.CheckboxSelectMultiple,
                                            error_messages={'required': 'Marca al menos un tratamiento autorizado.'})
